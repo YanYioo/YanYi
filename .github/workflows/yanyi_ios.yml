@@ -22,7 +22,7 @@ jobs:
           test -n "$xcode"
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
-      - uses: flutter-actions/setup-flutter@v4
+      - uses: flutter-actions/setup-flutter@v5
         with:
           version: '3.41.9'
           channel: stable

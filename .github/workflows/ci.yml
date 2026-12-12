@@ -96,6 +96,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+      - name: Check YanYi mobile versions
+        run: python3 support/scripts/check_yanyi_versions.py
       - name: Extract version from pubspec.yaml
         id: pubspec_version
         run: |

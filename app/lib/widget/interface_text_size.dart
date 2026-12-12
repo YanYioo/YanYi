@@ -88,7 +88,7 @@ class InterfaceTextSetting extends StatelessWidget {
             min: _min.toDouble(),
             max: _max.toDouble(),
             divisions: (_max - _min) ~/ _step,
-            semanticFormatterCallback: (n) => "${n.round()}%",
+            semanticFormatterCallback: (n) => '${n.round()}%',
             onChanged: controller.preview,
             onChangeEnd: controller.save,
           ),

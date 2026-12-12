@@ -63,9 +63,9 @@ String assistOfferError(Object error, String phase) {
   if (error is FormatException) return error.message;
   if (error is SocketException) {
     final code = error.osError?.errorCode;
-    return '协助失败（$phase）：网络连接失败' + (code == null ? '' : '，系统错误 $code') + '。请确认对方在线，代理未接管局域网，并检查防火墙。';
+    return '协助失败（$phase）：网络连接失败${code == null ? '' : '，系统错误 $code'}。请确认对方在线，代理未接管局域网，并检查防火墙。';
   }
   if (error is TimeoutException) return '协助失败（$phase）：连接超时，请确认对方在线且局域网可直连。';
   if (error is TlsException) return '协助失败（$phase）：无法初始化设备证书，请重启言易后重试。';
-  return '协助失败（$phase）：' + error.runtimeType.toString() + '，请重新发起协助。';
+  return '协助失败（$phase）：${error.runtimeType}，请重新发起协助。';
 }

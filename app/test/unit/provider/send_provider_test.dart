@@ -1,15 +1,15 @@
-import 'package:localsend_app/assist/invitation_sender.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:localsend_app/provider/network/offline_outbox.dart';
 
+import 'package:localsend_app/assist/invitation_sender.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/model/state/settings_state.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
+import 'package:localsend_app/provider/network/offline_outbox.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
@@ -100,7 +100,7 @@ void main() {
         final client = _HttpClient();
         final ref = _invitationContainer(client);
         addTearDown(ref.disposeContainer);
-        final link = 'yanyi-assist://192.168.0.4:50000/' + 'a' * 64 + '/' + 'b' * 32;
+        final link = 'yanyi-assist://192.168.0.4:50000/${'a' * 64}/${'b' * 32}';
         final pending = deliverAssistInvitation(
           ref,
           _createDevice(fingerprint: 'target'),
@@ -110,7 +110,7 @@ void main() {
         );
         await client.prepareUploadCalled.future;
         final file = client.payload!.files.values.single;
-        expect(file.preview, '言易远程协助/1 ' + (control ? '' : 'offer-') + (screen ? 'screen' : 'blind') + ' ' + link);
+        expect(file.preview, '言易远程协助/1 ${control ? '' : 'offer-'}${screen ? 'screen' : 'blind'} $link');
         expect(file.size, BigInt.from(utf8.encode(file.preview!).length));
         expect(ref.read(sendProvider), isNotEmpty);
         client.prepareUploadResponse.complete(const PrepareUploadResult(statusCode: 204));
@@ -124,7 +124,7 @@ void main() {
       final client = _HttpClient();
       final ref = _invitationContainer(client);
       addTearDown(ref.disposeContainer);
-      final link = 'yanyi-assist://192.168.0.4:50000/' + 'a' * 64 + '/' + 'b' * 32;
+      final link = 'yanyi-assist://192.168.0.4:50000/${'a' * 64}/${'b' * 32}';
       final pending = deliverAssistInvitation(ref, _createDevice(fingerprint: 'target'), link, screen: true);
       final check = expectLater(pending, throwsA(isA<FormatException>().having((e) => e.message, 'reason', contains(scenario.value))));
       await client.prepareUploadCalled.future;

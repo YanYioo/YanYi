@@ -1,12 +1,13 @@
 import 'dart:async';
-import 'package:localsend_app/web_helper/share_recipient.dart';
 import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
 import 'package:localsend_app/web_helper/panel.dart';
 import 'package:localsend_app/web_helper/service.dart';
+import 'package:localsend_app/web_helper/share_recipient.dart';
 
 void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {

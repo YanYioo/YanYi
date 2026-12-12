@@ -1,11 +1,11 @@
-import 'package:localsend_app/web_helper/incoming_notice.dart';
-import 'package:localsend_app/web_helper/panel.dart';
-import 'package:routerino/routerino.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/native/exit_helper.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
+import 'package:localsend_app/web_helper/incoming_notice.dart';
+import 'package:localsend_app/web_helper/panel.dart';
+import 'package:routerino/routerino.dart';
 import 'package:tray_manager/tray_manager.dart';
 
 class TrayWatcher extends StatefulWidget {
@@ -42,7 +42,9 @@ class _TrayWatcherState extends State<TrayWatcher> with TrayListener {
     } else {
       await showFromTray();
       final peer = takeTrayPeer();
-      if (peer != null && mounted) await Routerino.context.push(() => Conversation(peer));
+      if (peer == null || !mounted) return;
+      final navigator = Routerino.context;
+      if (navigator.mounted) await navigator.push(() => Conversation(peer));
     }
   }
 

@@ -1,33 +1,33 @@
-import 'package:localsend_app/assist/trusted_devices.dart';
-import 'package:localsend_app/assist/host.dart';
-import 'package:localsend_app/assist/desktop_assist.dart';
-import 'package:localsend_app/provider/device_info_provider.dart';
-import 'package:localsend_app/assist/assist_page.dart';
-import 'package:localsend_app/assist/connection_page.dart';
-import 'package:localsend_app/assist/invitation.dart';
-import 'package:localsend_app/provider/http_provider.dart';
-import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
-import 'package:localsend_isolates/rust/api/model.dart' as rust;
-import 'package:localsend_isolates/util/rust.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:localsend_app/web_helper/chat_drop.dart';
 
 import 'package:file_picker/file_picker.dart' show FilePicker;
 import 'package:flutter/material.dart';
-import 'package:localsend_app/config/theme.dart';
 import 'package:flutter/services.dart';
+import 'package:localsend_app/assist/assist_page.dart';
+import 'package:localsend_app/assist/connection_page.dart';
+import 'package:localsend_app/assist/desktop_assist.dart';
+import 'package:localsend_app/assist/host.dart';
+import 'package:localsend_app/assist/invitation.dart';
+import 'package:localsend_app/assist/trusted_devices.dart';
+import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/provider/device_info_provider.dart';
+import 'package:localsend_app/provider/http_provider.dart';
+import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/web_helper/chat_attachment.dart';
+import 'package:localsend_app/web_helper/chat_drop.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
+import 'package:localsend_app/web_helper/message_retry.dart';
 import 'package:localsend_app/web_helper/service.dart';
+import 'package:localsend_app/web_helper/share_recipient.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart';
 import 'package:localsend_isolates/model/session_status.dart';
-import 'package:localsend_app/web_helper/chat_attachment.dart';
-import 'package:localsend_app/web_helper/share_recipient.dart';
-import 'package:localsend_app/web_helper/message_retry.dart';
+import 'package:localsend_isolates/rust/api/model.dart' as rust;
+import 'package:localsend_isolates/util/rust.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 final _nativeBusy = <String>{};
@@ -242,8 +242,9 @@ class _BrowserPanelState extends State<BrowserPanel> {
             p.https == d.https &&
             p.alias == d.alias &&
             p.deviceModel == d.deviceModel,
-      ))
+      )) {
         continue;
+      }
       if (rememberDevice(d)) dirty = true;
     }
     if (dirty) {
@@ -522,8 +523,9 @@ Future<void> acceptTrustedAssist(BuildContext context, BrowserPeer sender, Brows
         !context.mounted ||
         DesktopAssistHost.busy(context) ||
         _openingTrusted ||
-        AttendedHost.desktopBusy)
+        AttendedHost.desktopBusy) {
       return;
+    }
     _openingTrusted = true;
     try {
       await DesktopAssistHost.present(
@@ -761,7 +763,7 @@ class _ConversationState extends State<Conversation> {
                     final lines = identical(widget.peer, mailHelper.group) ? mailHelper.groupLines() : null;
                     final messages = lines == null ? widget.peer.visibleItems.toList() : null;
                     final length = lines?.length ?? messages!.length;
-                    if (length == 0 && lines != null)
+                    if (length == 0 && lines != null) {
                       return Center(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
@@ -772,6 +774,7 @@ class _ConversationState extends State<Conversation> {
                           ),
                         ),
                       );
+                    }
                     final mobile = Theme.of(context).platform == TargetPlatform.android;
                     final list = ListView.builder(
                       shrinkWrap: mobile,
@@ -836,7 +839,8 @@ class _ConversationState extends State<Conversation> {
                                       if (timestamp.isNotEmpty) Text(timestamp, style: theme.textTheme.labelSmall),
                                       if (receipt.isNotEmpty) Text(receipt, style: theme.textTheme.labelSmall),
                                     ],
-                                    if (!item.fromBrowser && (line != null && item.groupId != null ? line.received < line.recipients : !item.delivered))
+                                    if (!item.fromBrowser &&
+                                        (line != null && item.groupId != null ? line.received < line.recipients : !item.delivered))
                                       MessageRetryButton(key: ValueKey('retry-${item.groupId ?? item.id}'), onRetry: () => retryMessage(item)),
                                     item.path == null
                                         ? (item.fromBrowser && item.name.startsWith(requestPrefix)

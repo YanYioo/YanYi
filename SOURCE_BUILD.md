@@ -2,9 +2,9 @@
 
 [发布仓库](https://github.com/YanYioo/YanYi) · [版本源码](https://github.com/YanYioo/YanYi/tree/v1.0.9)
 
-运行 `python support/scripts/check_yanyi_versions.py v1.0.9` 核对 Flutter、iOS 及鸿蒙工程。每次发版同步更新 `app/pubspec.yaml`、iOS 分享扩展的三个构建配置、鸿蒙 AppScope 与两个 oh-package 文件。发布前另外核对 Windows 文件版本及 APK 清单。
+运行 `python support/scripts/check_yanyi_versions.py v1.0.9` 核对 Flutter、iOS 及鸿蒙工程。每次发版同步更新 `app/pubspec.yaml`、iOS 分享扩展的三个构建配置、鸿蒙 AppScope 与两个 oh-package 文件，以及 CLI、Inno Setup、MSIX 和 AppImage 配置。发布前另外核对 Windows 文件版本及 APK 清单。
 
-iOS 使用 macOS 和 Xcode。仓库的 YanYi iOS build 工作流尝试无签名编译并核对主程序与分享扩展版本。在 Xcode 中打开 `app/ios/Runner.xcworkspace`，为两个目标选择自己的开发团队，配置 `group.io.github.yanyi.transfer`、本地网络和必要的授权能力。安装和分发需要匹配的证书和描述文件。鸿蒙原生工程见 [harmony](harmony/README.md)。
+iOS 使用 macOS 和 Xcode。仓库的 YanYi iOS build 工作流执行无签名编译并核对主程序与分享扩展版本。在 Xcode 中打开 `app/ios/Runner.xcworkspace`，为两个目标选择自己的开发团队，配置 `group.io.github.yanyi.transfer`、本地网络和必要的授权能力。安装和分发需要匹配的证书和描述文件。鸿蒙原生工程见 [harmony](harmony/README.md)。
 
 以下为原生组件的构建说明。GitHub 自动生成的源代码归档不含第三方原生子工程，请按文中固定提交取得对应源码。
 

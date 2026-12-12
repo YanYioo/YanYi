@@ -10,10 +10,19 @@ void main() {
     final store = await PersistenceService.initialize(supportsDynamicColors: false);
     final controller = TextEditingController(text: store.getAlias());
     addTearDown(controller.dispose);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: TextFieldWithActions(
-      name: '修改设备名字', controller: controller, allowEmpty: false, actions: const [],
-      onSubmitted: (value) => store.setAlias(value.trim()),
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TextFieldWithActions(
+            name: '修改设备名字',
+            controller: controller,
+            allowEmpty: false,
+            actions: const [],
+            onSubmitted: (value) => store.setAlias(value.trim()),
+          ),
+        ),
+      ),
+    );
     await tester.tap(find.text('旧名字'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), ' 新名字 ');

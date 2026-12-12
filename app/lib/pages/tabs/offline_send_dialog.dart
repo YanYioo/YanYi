@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:localsend_app/model/cross_file.dart';
-import 'package:localsend_app/provider/network/offline_outbox.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
+import 'package:localsend_app/provider/network/offline_outbox.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 class OfflineSendDialog extends StatefulWidget {

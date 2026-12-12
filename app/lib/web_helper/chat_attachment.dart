@@ -1,12 +1,13 @@
 import 'dart:io';
-import 'package:flutter/services.dart';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:jni/jni.dart' as jni;
+import 'package:localsend_app/util/native/channel/android_channel.dart' as android;
+import 'package:localsend_app/util/native/open_folder.dart';
+import 'package:localsend_app/web_helper/received_folder.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path/path.dart' as paths;
-import 'package:localsend_app/util/native/open_folder.dart';
-import 'package:localsend_app/util/native/channel/android_channel.dart' as android;
-import 'received_folder.dart';
 
 Future<void> deleteAttachmentFile(String path) async {
   if (Platform.isAndroid && path.startsWith('content://')) {
@@ -98,8 +99,7 @@ class ChatAttachmentMenu extends StatelessWidget {
         if (path != null) const PopupMenuItem(value: 'folder', child: Text('打开所在文件夹')),
         if (copyText != null) const PopupMenuItem(value: 'copy', child: Text('复制文字')),
         if (onForward != null) const PopupMenuItem(value: 'forward', child: Text('转发')),
-        if (_mobile(context) && (path != null || copyText != null))
-          const PopupMenuItem(value: 'share', child: Text('转发到其他应用')),
+        if (_mobile(context) && (path != null || copyText != null)) const PopupMenuItem(value: 'share', child: Text('转发到其他应用')),
         if (onDelete != null) PopupMenuItem(value: 'delete', child: Text(deleteLabel)),
         if (allowFileDeletion && path != null) const PopupMenuItem(value: 'purge', child: Text('彻底删除')),
       ],
@@ -110,7 +110,9 @@ class ChatAttachmentMenu extends StatelessWidget {
     } else if (choice == 'share') {
       try {
         if (Theme.of(context).platform == TargetPlatform.iOS) {
-          await const MethodChannel('ios-delegate-channel').invokeMethod<void>('shareChatMessage', path == null ? {'text': copyText} : {'path': path});
+          await const MethodChannel(
+            'ios-delegate-channel',
+          ).invokeMethod<void>('shareChatMessage', path == null ? {'text': copyText} : {'path': path});
         } else {
           await android.shareChatMessage(path: path, text: copyText);
         }
@@ -153,7 +155,9 @@ class ChatAttachmentMenu extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPressStart: _mobile(context) ? (e) => _show(context, e.globalPosition) : null,
-      onSecondaryTapUp: {TargetPlatform.android, TargetPlatform.windows}.contains(Theme.of(context).platform) ? (e) => _show(context, e.globalPosition) : null,
+      onSecondaryTapUp: {TargetPlatform.android, TargetPlatform.windows}.contains(Theme.of(context).platform)
+          ? (e) => _show(context, e.globalPosition)
+          : null,
       child: child,
     );
   }

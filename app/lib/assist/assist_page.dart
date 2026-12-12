@@ -1,22 +1,21 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:localsend_app/assist/rfb_bridge.dart';
-import 'package:localsend_app/assist/desktop_assist.dart';
 import 'package:flutter/services.dart';
+import 'package:localsend_app/assist/desktop_assist.dart';
+import 'package:localsend_app/assist/gkme_editor.dart';
+import 'package:localsend_app/assist/host.dart';
+import 'package:localsend_app/assist/invitation.dart';
+import 'package:localsend_app/assist/preview_pacer.dart';
+import 'package:localsend_app/assist/rfb_bridge.dart';
+import 'package:localsend_app/assist/role_settings.dart' show assistRole;
+import 'package:localsend_app/assist/trusted_devices.dart';
 import 'package:localsend_app/provider/security_provider.dart';
 import 'package:refena_flutter/refena_flutter.dart';
-import 'host.dart';
-import 'gkme_editor.dart';
-import 'invitation.dart';
-import 'trusted_devices.dart';
-import 'role_settings.dart' show assistRole;
-import 'preview_pacer.dart';
 
 class AssistPage extends StatefulWidget {
   final String? peerIp, requestInvite;
@@ -46,10 +45,11 @@ class AssistPage extends StatefulWidget {
 class AssistState extends State<AssistPage> {
   void sendInput(String msg) {
     if (!accepted || !controlling || peer == null) return;
-    if (widget.routeInput != null)
+    if (widget.routeInput != null) {
       widget.routeInput!(msg);
-    else
+    } else {
       sendDirectInput(msg);
+    }
   }
 
   void sendDirectInput(String msg) {
@@ -193,7 +193,7 @@ class AssistState extends State<AssistPage> {
     quarterTurns = rotateChoice! ? 1 : 0;
     choosing = false;
     refresh();
-    openEditor();
+    unawaited(openEditor());
   }
 
   GkmeEditor? editor;
@@ -211,7 +211,7 @@ class AssistState extends State<AssistPage> {
       _touchPointer = null;
       sendInput('touch-reset');
     }
-    editor?.close();
+    unawaited(editor?.close());
     final next = GkmeEditor();
     editor = next;
     try {
@@ -272,7 +272,7 @@ class AssistState extends State<AssistPage> {
         },
       );
     } catch (_) {
-      next.close();
+      unawaited(next.close());
       if (!mounted || editor != next) return;
       const error = '无法打开 GKME 编辑器，请检查本机编辑窗口和运行环境。';
       if (widget.desktop?.expanded == false) {
@@ -291,10 +291,10 @@ class AssistState extends State<AssistPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.sendRequest != null) {
-        offer();
+        unawaited(offer());
       } else if (widget.requestInvite != null) {
         code.text = widget.requestInvite!;
-        join();
+        unawaited(join());
       }
     });
   }
@@ -316,8 +316,8 @@ class AssistState extends State<AssistPage> {
     poll?.cancel();
     final old = peer;
     peer = null;
-    old?.close(WebSocketStatus.normalClosure, reason.length <= 40 ? reason : '协助服务发生错误');
-    server?.close(force: true);
+    unawaited(old?.close(WebSocketStatus.normalClosure, reason.length <= 40 ? reason : '协助服务发生错误'));
+    unawaited(server?.close(force: true));
     server = null;
     client?.close(force: true);
     client = null;
@@ -364,12 +364,12 @@ class AssistState extends State<AssistPage> {
 
   @override
   void dispose() {
-    editor?.close();
+    unawaited(editor?.close());
     epoch++;
     expiry?.cancel();
     poll?.cancel();
-    peer?.close();
-    server?.close(force: true);
+    unawaited(peer?.close());
+    unawaited(server?.close(force: true));
     client?.close(force: true);
     host?.close();
     code.dispose();
@@ -603,8 +603,9 @@ class AssistState extends State<AssistPage> {
             values[1] < 480 ||
             values[1] > (Platform.isWindows ? 3840 : 1280) ||
             values[2] < 35 ||
-            values[2] > (Platform.isWindows ? 92 : 80))
+            values[2] > (Platform.isWindows ? 92 : 80)) {
           return;
+        }
         await host!.command(msg);
       } else if (Platform.isWindows && validNativeInput(msg)) {
         await dispatchInput(msg, id);
@@ -755,7 +756,7 @@ class AssistState extends State<AssistPage> {
           if (Platform.isAndroid && screen) ws.add('avc-caps');
           preview.displayHz = View.of(context).display.refreshRate;
           requestFrame(id);
-          if (widget.routeInput == null) openEditor();
+          if (widget.routeInput == null) unawaited(openEditor());
           return;
         }
         if (!accepted) return;
@@ -921,7 +922,7 @@ class AssistState extends State<AssistPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.desktop != null && !TickerMode.of(context)) return const SizedBox.shrink();
+    if (widget.desktop != null && !TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
     final active = server != null || peer != null || working;
     if (choosing) {
       return Scaffold(

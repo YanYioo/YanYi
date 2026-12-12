@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:jni/jni.dart' as jni;
-import 'rfb_bridge.dart';
+import 'package:localsend_app/assist/rfb_bridge.dart';
 
 class GkmeEditor {
   static GkmeEditor? _active;
@@ -146,7 +147,7 @@ class GkmeEditor {
               return;
             }
             if (_touchInput && _input != null) send('touch-reset');
-            _input?.close();
+            unawaited(_input?.close());
             _input = ws;
             ws.add(live ? 'assist-live' : 'assist-edit');
             if (_disconnected != null) ws.add('assist-ended $_disconnected');
@@ -158,8 +159,9 @@ class GkmeEditor {
                     _disconnected != null ||
                     !identical(ws, _input) ||
                     msg is! String ||
-                    (msg.length > 48 && !(msg.startsWith('text ') && msg.length <= 2740)))
+                    (msg.length > 48 && !(msg.startsWith('text ') && msg.length <= 2740))) {
                   return;
+                }
                 if (_codec != null && msg == 'avc-retry') {
                   videoRetry?.call();
                   return;
@@ -278,7 +280,7 @@ class GkmeEditor {
       _window = window;
       final result = await window.exitCode;
       if (!_closed) {
-        close();
+        unawaited(close());
         if (result != 0) throw StateError('WebView2');
       }
     }
@@ -293,7 +295,7 @@ class GkmeEditor {
     _videoToken = null;
     _closed = true;
     _viewer?.close();
-    _input?.close();
+    unawaited(_input?.close());
     _shutdown = _server?.close(force: true).then<void>((_) {}) ?? Future.value();
     _window?.kill();
     return _shutdown;

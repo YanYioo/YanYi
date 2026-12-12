@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
-import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart';
@@ -152,7 +152,7 @@ class OfflineOutbox extends ChangeNotifier {
     if (device.fingerprint.isEmpty || device.ip == null) return;
     devices[device.fingerprint] = device;
     for (final job in jobs) {
-      attempt(job, device);
+      unawaited(attempt(job, device));
     }
   }
 
@@ -167,7 +167,7 @@ class OfflineOutbox extends ChangeNotifier {
   void dispatch() {
     for (final device in devices.values) {
       for (final job in jobs) {
-        attempt(job, device);
+        unawaited(attempt(job, device));
       }
     }
   }
@@ -175,8 +175,9 @@ class OfflineOutbox extends ChangeNotifier {
   Future<void> attempt(OfflineJob job, Device device) async {
     if (idle) return;
     final key = device.fingerprint;
-    if (job.active.containsKey(key) || job.delivered.contains(key) || job.declined.contains(key) || job.retry[key]?.isAfter(DateTime.now()) == true)
+    if (job.active.containsKey(key) || job.delivered.contains(key) || job.declined.contains(key) || job.retry[key]?.isAfter(DateTime.now()) == true) {
       return;
+    }
     final session = 'offline-${job.directory.uri.pathSegments.reversed.elementAt(1)}-$key';
     job.active[key] = session;
     notifyListeners();

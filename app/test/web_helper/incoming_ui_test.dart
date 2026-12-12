@@ -26,7 +26,12 @@ void main() {
           theme: ThemeData(platform: platform),
           home: Scaffold(
             body: Center(
-              child: ChatAttachmentMenu(path: 'example.txt', allowFileDeletion: true, onDelete: () => deleted = true, child: const Text('example.txt')),
+              child: ChatAttachmentMenu(
+                path: 'example.txt',
+                allowFileDeletion: true,
+                onDelete: () => deleted = true,
+                child: const Text('example.txt'),
+              ),
             ),
           ),
         ),

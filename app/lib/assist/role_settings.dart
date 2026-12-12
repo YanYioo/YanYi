@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'dart:io';
-import 'trusted_devices.dart';
-import 'package:localsend_app/assist/connection_page.dart';
-import 'package:localsend_app/web_helper/mailbox.dart';
-import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
-import 'package:refena_flutter/refena_flutter.dart';
+
 import 'package:flutter/material.dart';
+import 'package:localsend_app/assist/connection_page.dart';
+import 'package:localsend_app/assist/trusted_devices.dart';
+import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
+import 'package:localsend_app/web_helper/mailbox.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const assistRoleKey = 'yanyi.assist.role';
@@ -25,16 +27,21 @@ class _RoleSettingsState extends State<AssistRoleSettings> {
   @override
   void initState() {
     super.initState();
-    AssistTrust.persistent().then((v) {
-      if (mounted) setState(() => persistent = v);
-    });
-    assistRole().then((v) {
-      if (mounted)
-        setState(() {
-          role = v;
-          ready = true;
-        });
-    });
+    unawaited(
+      AssistTrust.persistent().then((v) {
+        if (mounted) setState(() => persistent = v);
+      }),
+    );
+    unawaited(
+      assistRole().then((v) {
+        if (mounted) {
+          setState(() {
+            role = v;
+            ready = true;
+          });
+        }
+      }),
+    );
   }
 
   Future<void> choose(String value) async {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:localsend_app/widget/conversation_split.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('Reference desktop split can be resized and restored', (tester) async {

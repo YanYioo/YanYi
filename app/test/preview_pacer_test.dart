@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:localsend_app/assist/preview_pacer.dart';
 import 'package:localsend_app/assist/assist_page.dart';
+import 'package:localsend_app/assist/preview_pacer.dart';
 
 class Channel extends Fake implements WebSocket {
   final incoming = StreamController<dynamic>(sync: true);

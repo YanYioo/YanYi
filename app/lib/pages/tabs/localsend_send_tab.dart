@@ -5,8 +5,8 @@ import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/pages/device_details_page.dart';
 import 'package:localsend_app/pages/selected_files_page.dart';
-import 'package:localsend_app/pages/tabs/send_tab_vm.dart';
 import 'package:localsend_app/pages/tabs/offline_send_dialog.dart';
+import 'package:localsend_app/pages/tabs/send_tab_vm.dart';
 import 'package:localsend_app/pages/troubleshoot_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
@@ -168,17 +168,18 @@ class LocalSendSendTab extends StatelessWidget {
                 ),
               ),
             ],
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding),
-                child: FilledButton.icon(
-                  onPressed: () => showDialog<void>(
-                    context: context, barrierDismissible: false,
-                    builder: (_) => OfflineSendDialog(files: List.unmodifiable(vm.selectedFiles)),
-                  ),
-                  icon: const Icon(Icons.wifi),
-                  label: Text(vm.selectedFiles.isEmpty ? '查看离线发送任务' : '加入离线发送 · 局域网设备上线即投递'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding),
+              child: FilledButton.icon(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => OfflineSendDialog(files: List.unmodifiable(vm.selectedFiles)),
                 ),
+                icon: const Icon(Icons.wifi),
+                label: Text(vm.selectedFiles.isEmpty ? '查看离线发送任务' : '加入离线发送 · 局域网设备上线即投递'),
               ),
+            ),
             Row(
               children: [
                 const SizedBox(width: _horizontalPadding),

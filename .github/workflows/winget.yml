@@ -11,6 +11,8 @@ on:
 
 jobs:
   publish:
+    # Only the upstream repository distributes LocalSend under these package IDs.
+    if: github.repository == 'localsend/localsend'
     runs-on: ubuntu-latest
     steps:
       - name: Publish LocalSend

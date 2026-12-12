@@ -1,22 +1,22 @@
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
-import 'package:localsend_app/web_helper/chat_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:localsend_app/assist/connection_page.dart';
 import 'package:localsend_app/config/init.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab.dart';
-import 'package:localsend_app/assist/connection_page.dart';
 import 'package:localsend_app/pages/tabs/settings_tab.dart';
-import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
+import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
-import 'package:localsend_app/widget/responsive_builder.dart';
+import 'package:localsend_app/web_helper/chat_drop.dart';
 import 'package:localsend_app/web_helper/panel.dart' show PhoneList;
+import 'package:localsend_app/widget/responsive_builder.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 enum HomeTab {
@@ -217,8 +217,9 @@ class _HomePageState extends State<HomePage> with Refena {
                             onDestinationSelected: (index) => vm.changeTab(tabs[index]),
                             height: Platform.isWindows ? (40 + MediaQuery.textScalerOf(context).scale(14)).clamp(54, 74).toDouble() : null,
                             destinations: tabs.map((tab) {
-                              if (Platform.isWindows)
+                              if (Platform.isWindows) {
                                 return NavigationDestination(icon: Icon(_desktopTabs[tab]!.$1), label: _desktopTabs[tab]!.$2, tooltip: tab.label);
+                              }
                               return NavigationDestination(icon: Icon(tab.icon), label: tab.label);
                             }).toList(),
                           ),

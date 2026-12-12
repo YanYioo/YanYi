@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'dart:isolate';
+import 'dart:math';
+
 import 'package:archive/archive_io.dart';
-import 'package:uri_content/uri_content.dart';
-import 'package:path/path.dart' as paths;
 import 'package:localsend_app/web_helper/page.dart';
+import 'package:path/path.dart' as paths;
+import 'package:uri_content/uri_content.dart';
 
 String _secret() => base64Url.encode(List.generate(24, (_) => Random.secure().nextInt(256))).replaceAll('=', '');
 
@@ -14,7 +15,7 @@ Future<void> _archiveFolder(String source, String target) => Isolate.run(() asyn
   final encoder = ZipFileEncoder()..create(target, level: ZipFileEncoder.store);
   try {
     final directory = Directory(source);
-    encoder.addArchiveFile(ArchiveFile.directory(paths.basename(source) + '/'));
+    encoder.addArchiveFile(ArchiveFile.directory('${paths.basename(source)}/'));
     await encoder.addDirectory(directory, includeDirName: true, followLinks: false, level: ZipFileEncoder.store);
   } finally {
     await encoder.close();

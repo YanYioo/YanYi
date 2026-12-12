@@ -1,7 +1,8 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:open_file/open_file.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart' as android;
+import 'package:open_file/open_file.dart';
 
 class ReceivedFolder extends StatelessWidget {
   final Directory folder;
@@ -16,7 +17,7 @@ class ReceivedFolder extends StatelessWidget {
           child: FutureBuilder<List<FileSystemEntity>>(
             future: folder.list(followLinks: false).toList(),
             builder: (context, snapshot) {
-              if (snapshot.hasError)
+              if (snapshot.hasError) {
                 return Center(
                   child: TextButton(
                     onPressed: () async {
@@ -25,6 +26,7 @@ class ReceivedFolder extends StatelessWidget {
                     child: const Text('在系统文件管理器中浏览'),
                   ),
                 );
+              }
               if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
               final entries = snapshot.data!..sort((a, b) => a.path.compareTo(b.path));
               if (entries.isEmpty) return const Center(child: Text('文件夹为空'));
@@ -41,8 +43,9 @@ class ReceivedFolder extends StatelessWidget {
                         return;
                       }
                       final result = await OpenFile.open(entry.path);
-                      if (result.type != ResultType.done && context.mounted)
+                      if (result.type != ResultType.done && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result.message)));
+                      }
                     },
                   );
                 },

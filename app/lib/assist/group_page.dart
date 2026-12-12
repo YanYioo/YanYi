@@ -1,9 +1,10 @@
-import 'package:localsend_app/assist/invitation_sender.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:localsend_app/assist/assist_page.dart';
+import 'package:localsend_app/assist/desktop_assist.dart';
+import 'package:localsend_app/assist/invitation_sender.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:refena_flutter/refena_flutter.dart';
-import 'assist_page.dart';
-import 'desktop_assist.dart';
 
 Future<void> sendAssistInvitation(BuildContext context, Device device, String link, {required bool screen, bool controlRemote = true}) =>
     deliverAssistInvitation(context.ref, device, link, screen: screen, controlRemote: controlRemote);
@@ -34,7 +35,7 @@ class _GroupAssistState extends State<GroupAssistPage> {
   void releaseInputs() {
     for (final key in keys) {
       final s = key.currentState;
-      s?.editor?.close();
+      unawaited(s?.editor?.close());
       if (s != null && s.accepted && s.nativeInput) s.sendDirectInput('release-input');
     }
   }

@@ -129,7 +129,10 @@ void main() {
             ws.add('assist-live');
             ws.add('windows-input');
             ws.listen((msg) async {
-              if (msg is String && (msg.startsWith('key ') || msg.startsWith('text ') || msg.startsWith('mb ') || msg.startsWith('move ') || msg == 'release-input')) send(msg);
+              if (msg is String &&
+                  (msg.startsWith('key ') || msg.startsWith('text ') || msg.startsWith('mb ') || msg.startsWith('move ') || msg == 'release-input')) {
+                send(msg);
+              }
               if (msg == 'avc-error') avcFailed = true;
               if (msg is String && msg.startsWith('quality ')) {
                 encoder.preference = msg.substring(8);
@@ -154,7 +157,18 @@ void main() {
             request.response.write(await File('$log.json').readAsString());
           } else if (path == '/view-stats') {
             request.response.headers.contentType = ContentType.json;
-            request.response.write(jsonEncode({'adaptive': true, 'unicodeText': true, 'avcFailed': avcFailed, 'frames': revision, 'bytes': 0, 'timeMs': DateTime.now().millisecondsSinceEpoch, 'inputAckMs': null, 'preference': encoder.preference}));
+            request.response.write(
+              jsonEncode({
+                'adaptive': true,
+                'unicodeText': true,
+                'avcFailed': avcFailed,
+                'frames': revision,
+                'bytes': 0,
+                'timeMs': DateTime.now().millisecondsSinceEpoch,
+                'inputAckMs': null,
+                'preference': encoder.preference,
+              }),
+            );
           } else if (path == '/probe-presses') {
             request.response.headers.contentType = ContentType.json;
             request.response.write(jsonEncode(controls.where((msg) => msg.startsWith('pointer ') && msg.endsWith(' 1')).toList()));
@@ -187,9 +201,9 @@ void main() {
                   ? 'index.html'
                   : path.substring(1)}',
             );
-            if (!await file.exists())
+            if (!await file.exists()) {
               request.response.statusCode = 404;
-            else {
+            } else {
               final ext = file.path.split('.').last;
               request.response.headers.set(
                 'Content-Type',
@@ -218,7 +232,7 @@ void main() {
           ['--experimental-websocket', '${fixtures.path}/remote_rfb_browser_test.mjs'],
           environment: {'YANYI_TEST_SCREENSHOT': '${temp.path}/sidebar.png', 'YANYI_TEST_CHROME_PROFILE': '${temp.path}/chrome'},
         );
-        print(result.stdout);
+        stdout.writeln(result.stdout);
         expect(result.exitCode, 0, reason: result.stderr.toString());
         expect(errors, isEmpty);
         expect(controls.any((s) => s.startsWith('pointer ')), isTrue);
@@ -228,7 +242,9 @@ void main() {
         latencies.sort();
         final p95 = latencies[(latencies.length * .95).floor()];
         expect(p95, lessThan(500));
-        print('Native input acknowledgements: ${latencies.length}; p95 ${p95} ms; fragmented=${Platform.environment['YANYI_TEST_FRAGMENT'] == '1'}');
+        stdout.writeln(
+          'Native input acknowledgements: ${latencies.length}; p95 $p95 ms; fragmented=${Platform.environment['YANYI_TEST_FRAGMENT'] == '1'}',
+        );
       } finally {
         poll?.cancel();
         bridge?.close();

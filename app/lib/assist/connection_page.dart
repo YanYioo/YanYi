@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/assist/assist_page.dart';
-import 'package:localsend_app/assist/group_page.dart';
 import 'package:localsend_app/assist/desktop_assist.dart';
+import 'package:localsend_app/assist/group_page.dart';
 import 'package:localsend_app/assist/native_gamepad.dart';
+import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -218,12 +219,15 @@ class _ConnectionState extends State<AssistConnectionPage> {
                                     behavior: HitTestBehavior.opaque,
                                     onVerticalDragEnd: (e) {
                                       final speed = e.primaryVelocity ?? 0;
-                                      if (speed.abs() > 40)
-                                        devicePages.animateToPage(
-                                          speed < 0 ? 1 : 0,
-                                          duration: const Duration(milliseconds: 220),
-                                          curve: Curves.easeOut,
+                                      if (speed.abs() > 40) {
+                                        unawaited(
+                                          devicePages.animateToPage(
+                                            speed < 0 ? 1 : 0,
+                                            duration: const Duration(milliseconds: 220),
+                                            curve: Curves.easeOut,
+                                          ),
                                         );
+                                      }
                                     },
                                     child: Column(
                                       children: [

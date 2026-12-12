@@ -1,13 +1,13 @@
-import 'package:localsend_app/assist/trusted_devices.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localsend_app/assist/assist_page.dart';
-
 import 'package:localsend_app/assist/gkme_editor.dart';
+import 'package:localsend_app/assist/trusted_devices.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Decoder extends GkmeEditor {
   bool healthy = true;

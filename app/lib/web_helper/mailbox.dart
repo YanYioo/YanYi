@@ -1,11 +1,12 @@
-import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:crypto/crypto.dart';
-import 'network_name.dart';
-import 'incoming_notice.dart';
 import 'package:flutter/foundation.dart';
 import 'package:localsend_app/util/native/directories.dart';
+import 'package:localsend_app/web_helper/incoming_notice.dart';
+import 'package:localsend_app/web_helper/network_name.dart';
 import 'package:localsend_app/web_helper/service.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:path_provider/path_provider.dart';
@@ -41,7 +42,7 @@ bool rememberDevice(Device d) {
   if (d.ip == null && old != null) record.addAll(endpoint(old));
   final names = <String>{d.alias, if (old?['alias'] is String) old!['alias'], ...List<String>.from(old?['aliases'] ?? [])}.take(8).toList();
   final routes = <Map<String, dynamic>>[];
-  for (final r in [record, if (old != null) old, ...List<Map<String, dynamic>>.from(old?['routes'] ?? [])]) {
+  for (final r in [record, ?old, ...List<Map<String, dynamic>>.from(old?['routes'] ?? [])]) {
     if (r['ip'] != null && !routes.any((v) => v['ip'] == r['ip'] && v['port'] == r['port'] && v['https'] == r['https'])) routes.add(endpoint(r));
   }
   record['aliases'] = names;
@@ -57,7 +58,9 @@ Future<void> startMail() async {
     await (_mailStartup ??= () async {
       final exe = File(Platform.resolvedExecutable).parent;
       final portable = Platform.isWindows && File('${exe.path}/settings.json').existsSync();
-      final dir = portable ? Directory('${exe.path}/yanyi-standalone-mail') : Directory('${(await getApplicationSupportDirectory()).path}/yanyi-standalone-mail');
+      final dir = portable
+          ? Directory('${exe.path}/yanyi-standalone-mail')
+          : Directory('${(await getApplicationSupportDirectory()).path}/yanyi-standalone-mail');
       await mailHelper.start(storage: dir);
       final hash = sha256.convert(utf8.encode('host|${mailHelper.invite}')).toString();
       final name = networkName = NetworkName('yanyi-${hash.substring(0, 16)}.local', () {

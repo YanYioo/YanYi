@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 
@@ -15,7 +16,7 @@ class _ConversationSplitState extends State<ConversationSplit> {
   late double fraction = widget.preferences?.getConversationSplitFraction() ?? defaultFraction;
   double dragOrigin = 0;
   void saveFraction() {
-    widget.preferences?.setConversationSplitFraction(fraction);
+    unawaited(widget.preferences?.setConversationSplitFraction(fraction));
   }
 
   @override

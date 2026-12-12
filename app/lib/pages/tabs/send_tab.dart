@@ -1,31 +1,32 @@
-import 'package:localsend_app/web_helper/service.dart';
-import 'package:localsend_app/web_helper/mailbox.dart';
+import 'dart:async';
 import 'package:collection/collection.dart';
-import 'package:localsend_app/web_helper/panel.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:localsend_app/widget/conversation_split.dart';
-import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/material.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/pages/device_details_page.dart';
 import 'package:localsend_app/pages/selected_files_page.dart';
+import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:localsend_app/pages/tabs/send_tab_vm.dart';
 import 'package:localsend_app/pages/troubleshoot_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
-import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/favorites.dart';
 import 'package:localsend_app/util/native/file_picker.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/web_helper/mailbox.dart';
+import 'package:localsend_app/web_helper/panel.dart';
+import 'package:localsend_app/web_helper/service.dart';
 import 'package:localsend_app/widget/big_button.dart';
+import 'package:localsend_app/widget/conversation_split.dart';
 import 'package:localsend_app/widget/custom_icon_button.dart';
 import 'package:localsend_app/widget/dialogs/add_file_dialog.dart';
 import 'package:localsend_app/widget/dialogs/send_mode_help_dialog.dart';
@@ -168,7 +169,7 @@ class _SendTabState extends State<SendTab> with AutomaticKeepAliveClientMixin {
                       _peerId = null;
                       _conversation = peer;
                     });
-                    if (!wide) _openChat(context, (_) => Conversation(peer));
+                    if (!wide) unawaited(_openChat(context, (_) => Conversation(peer)));
                   },
                   selected: _conversation ?? (_peerId == null ? mailHelper.group : null),
                 ),

@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:ffi/ffi.dart' as ffi;
 import 'package:flutter/material.dart';
 import 'package:jni/jni.dart' as jni;
+import 'package:localsend_app/web_helper/service.dart';
 import 'package:win32/win32.dart' as win;
-import 'service.dart';
 
 typedef IncomingNotice = ({BrowserPeer peer, String preview, bool canOpen});
 final incomingNotice = ValueNotifier<IncomingNotice?>(null);

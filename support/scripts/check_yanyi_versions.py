@@ -29,4 +29,10 @@ app = json.loads(source("harmony/AppScope/app.json5"))["app"]
 assert app["versionName"] == version and app["versionCode"] == int(build)
 for path in ["harmony", "harmony/entry"]:
     assert json.loads(source(path + "/oh-package.json5"))["version"] == version
+assert f'version = "{version}"' in source("cli/Cargo.toml")
+assert f'name = "localsend-cli"\nversion = "{version}"' in source("Cargo.lock")
+assert f'#define MyAppVersion "{version}"' in source("support/scripts/compile_windows_exe-inno.iss")
+assert f' Version="{version}.0"' in source("support/build/msix/content/AppxManifest.xml")
+for arch in ["arm_64", "x86_64"]:
+    assert f"    version: {version}" in source(f"support/build/appimage/AppImageBuilder_{arch}.yml")
 print(f"YanYi {version}+{build} metadata verified")

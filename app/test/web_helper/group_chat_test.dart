@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,11 +8,17 @@ import 'package:localsend_app/web_helper/service.dart';
 
 void main() {
   testWidgets('Android short histories start at the top in chronological order', (tester) async {
-    final peer = BrowserPeer('设备', '')..items.addAll([
-      BrowserItem('第一条', null, true),
-      BrowserItem('第二条', null, true),
-    ]);
-    await tester.pumpWidget(MaterialApp(theme: ThemeData(platform: TargetPlatform.android), home: Conversation(peer)));
+    final peer = BrowserPeer('设备', '')
+      ..items.addAll([
+        BrowserItem('第一条', null, true),
+        BrowserItem('第二条', null, true),
+      ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: Conversation(peer),
+      ),
+    );
     final first = tester.getTopLeft(find.text('第一条')).dy;
     final second = tester.getTopLeft(find.text('第二条')).dy;
     expect(first, lessThan(second));
@@ -51,7 +58,7 @@ void main() {
     expect(a.visibleItems.single.name, '新会话');
     expect(a.listed, isTrue);
   });
-  for (final phone in [false, true])
+  for (final phone in [false, true]) {
     testWidgets('Default ${phone ? "mobile" : "desktop"} conversation opens the group and sends once to both peers', (tester) async {
       final one = mailHelper.peers['browser-a'] = BrowserPeer('电脑甲', '');
       final two = mailHelper.peers['browser-b'] = BrowserPeer('电脑乙', '');
@@ -62,7 +69,7 @@ void main() {
               ? Builder(
                   builder: (context) => Scaffold(
                     body: BrowserPanel([], {}, [], (peer) {
-                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Conversation(peer)));
+                      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Conversation(peer))));
                     }, phoneList: PhoneList.chats),
                   ),
                 )
@@ -90,4 +97,5 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
     });
+  }
 }

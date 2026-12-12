@@ -1,10 +1,11 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:localsend_app/web_helper/message_retry.dart';
-import 'package:localsend_app/web_helper/service.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
+import 'package:localsend_app/web_helper/message_retry.dart';
 import 'package:localsend_app/web_helper/panel.dart';
+import 'package:localsend_app/web_helper/service.dart';
 
 void main() {
   for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {

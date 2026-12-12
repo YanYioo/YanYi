@@ -160,8 +160,9 @@ class AttendedHost {
     _channel!.write('$cmd\n');
     await _channel!.flush();
     final phase = cmd.split(' ').first;
-    if (!await _lines!.moveNext().timeout(const Duration(seconds: 5), onTimeout: () => throw StateError('输入服务响应超时：$phase')))
+    if (!await _lines!.moveNext().timeout(const Duration(seconds: 5), onTimeout: () => throw StateError('输入服务响应超时：$phase'))) {
       throw StateError('输入服务已退出：$phase');
+    }
     return _lines!.current;
   }
 

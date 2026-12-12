@@ -7,10 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:localsend_app/assist/assist_page.dart';
 import 'package:localsend_app/assist/group_page.dart';
 import 'package:localsend_app/assist/rfb_bridge.dart';
-import 'package:refena_flutter/refena_flutter.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
 import 'package:localsend_app/web_helper/panel.dart';
 import 'package:localsend_app/web_helper/service.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 
 class _Peer extends Fake implements WebSocket {
   final sent = <dynamic>[];

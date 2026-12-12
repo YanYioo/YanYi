@@ -60,10 +60,31 @@ Future<void> receiveAndroidShare(NavigatorState navigator, SharedMedia payload) 
     }
   }
 
-  final ready = prepare();
-  final previous = _pickers;
+  await _chooseRecipient(navigator, draft, prepare());
+}
+
+Future<void> forwardChatMessage(NavigatorState navigator, BrowserItem message) async {
+  final draft = <BrowserItem>[];
+  Future<String?> prepare() async {
+    try {
+      if (message.path == null) {
+        draft.add(BrowserItem(message.name, null, false));
+      } else {
+        draft.add(await mailHelper.stageFile(message.name, message.path!));
+      }
+      return null;
+    } catch (e) {
+      return '无法转发：文件已移动、删除或无法读取。\n$e';
+    }
+  }
+
+  await _chooseRecipient(navigator, draft, prepare(), serialize: false);
+}
+
+Future<void> _chooseRecipient(NavigatorState navigator, List<BrowserItem> draft, Future<String?> ready, {bool serialize = true}) async {
+  final previous = serialize ? _pickers : Future<void>.value();
   final finished = Completer<void>();
-  _pickers = finished.future;
+  if (serialize) _pickers = finished.future;
   var accepted = false;
   try {
     await previous;

@@ -208,6 +208,7 @@ class App {
   /** Browsers without a usable Screen Orientation API (notably iOS Safari)
    *  cannot lock the screen; fall back to rotating the page itself. */
   _shouldForceLandscape() {
+    if (window.parent !== window) return false;
     if (typeof window.matchMedia !== "function") return false;
     if (!window.matchMedia("(orientation: portrait)").matches) return false;
     // iOS never implements Screen Orientation lock() reliably, so always fall
@@ -272,7 +273,11 @@ class App {
   // ── Layout ──
   _buildLayout() {
     this.layout = new GamepadLayout(this.canvas, {
-      onOpenSettings: () => this.openSettings(),
+      onOpenSettings: () => {
+        this.layout.cancelContacts();
+        if (window.frameElement?.id === "pad") this._category = "assist";
+        this.openSettings();
+      },
       onRecordToggle: () => this._toggleMacroRecording(),
       onMacroDown: (b) => this._onMacroButtonDown(b),
       onMacroUp: (b, cancelled) => this._onMacroButtonUp(b, cancelled),
@@ -310,6 +315,7 @@ class App {
         if (which === "left") this.state.leftTrigger = value;
         else this.state.rightTrigger = value;
       },
+      useRemoteMouse: () => this.conn.connected && this.conn.ws?.yanyiNative === true,
       onTouchpad: (touches) => {
         if (this._macroExclusive) return;
         this.state.touches = touches;
@@ -494,7 +500,8 @@ class App {
     const accel = Array.isArray(b.mouseAcceleration) ? Number(b.mouseAcceleration[1]) || 0 : 0;
     // PointerAcceleration.multiplier(): normalise px/ms to the 120 Hz reference.
     const accelScale = accel > 0 && speed > 0 ? 1 + accel * (speed * 1000) / MOUSE_ACCEL_REFERENCE_HZ : 1;
-    const sens = Number.isFinite(b.mouseSensitivity) ? b.mouseSensitivity : 1;
+    const base = Number.isFinite(b.mouseSensitivity) ? b.mouseSensitivity : 1;
+    const sens = base * (this.conn.ws?.yanyiNative ? (this.settings.padSensitivity || 100) / 100 : 1);
     this.mouseAccumX += dx * accelScale * sens;
     this.mouseAccumY += dy * accelScale * sens;
     let ix = Math.trunc(this.mouseAccumX);
@@ -517,7 +524,8 @@ class App {
     const sDy = b.invertScrollV ? -dy : dy;
     const sens = Number.isFinite(b.scrollSensitivity) ? b.scrollSensitivity : 0.1;
     // WebSocket is equivalent to Android's Wi-Fi/USB path: 120-count units.
-    const factor = 33;
+    // Windows assist transmits whole wheel ticks. Native GKME uses 120 units per tick.
+    const factor = this.conn.ws?.yanyiNative ? (33 / 120) * (this.settings.padWheelSpeed || 100) / 100 : 33;
     this.wheelAccumY += sDy * sens * factor;
     this.wheelAccumX += sDx * sens * factor;
     let wy = Math.trunc(this.wheelAccumY);
@@ -1737,6 +1745,7 @@ class App {
   openSettings() {
     const panel = this.settingsPanel;
     if (!panel.classList.contains("hidden")) return;
+    window.frameElement?.dispatchEvent(new CustomEvent("pad-settings",{detail:true}));
     this.topbar.classList.add("hidden");
     this.toast.classList.remove("show");
     this._renderSettingsNav();
@@ -1764,11 +1773,12 @@ class App {
     };
   }
 
-  closeSettings() {
+  closeSettings(immediate = false) {
     const panel = this.settingsPanel;
     const finish = () => {
       panel.classList.add("hidden");
       this.topbar.classList.remove("hidden");
+      window.frameElement?.dispatchEvent(new CustomEvent("pad-settings",{detail:false}));
       this._positionStatus();
       // Persist whatever was edited.
       saveSettings(this.settings);
@@ -1776,7 +1786,11 @@ class App {
       savePresets(this.presets);
     };
 
-    if (panel.classList.contains("hidden")) {
+    if (panel.classList.contains("hidden")) return;
+    if (immediate) {
+      this._settingsAnim?.cancel();
+      this._settingsAnim = null;
+      panel.style.clipPath = "";
       finish();
       return;
     }
@@ -1814,6 +1828,7 @@ class App {
       ["misc", t("nav.misc")],
       ["about", t("nav.about")],
     ];
+    if (window.frameElement?.id === "pad") cats.unshift(["assist", "手柄"]);
     const list = this.settingsNavList || this.settingsNav;
     list.innerHTML = "";
     for (const [id, label] of cats) {
@@ -1908,7 +1923,7 @@ class App {
   // ── Layout editing ──
   enterEditMode() {
     if (this.editor.isOpen) return;
-    this.closeSettings();
+    this.closeSettings(true);
     this.editor.open();
   }
 

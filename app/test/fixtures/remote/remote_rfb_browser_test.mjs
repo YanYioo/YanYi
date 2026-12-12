@@ -35,7 +35,8 @@ async function waitClicks(expected){await until("(async()=>(await(await fetch('/
 async function drag(a,b){await send('Input.dispatchMouseEvent',{type:'mousePressed',x:a.x,y:a.y,button:'left',buttons:1,clickCount:1});for(let i=1;i<=6;i++)await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:a.x+(b.x-a.x)*i/6,y:a.y+(b.y-a.y)*i/6,button:'left',buttons:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:b.x,y:b.y,button:'left',buttons:0,clickCount:1});await pause(160);}
 async function ready(){await until("document.querySelector('#remote canvas')?.width>100&&document.querySelector('#message')?.hidden&&!!document.querySelector('#pad').contentWindow.gkme?.conn.connected");await until("!document.querySelector('#quick-gkme').disabled");await evaluate("(async()=>{window.probe=await(await fetch('/probe')).json();return true;})()");}
 async function fullscreen(){
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('#session-tools button')].slice(0,2).map(b=>b.textContent.trim())"),['菜单','全屏']);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#pad-dock button')].map(b=>b.textContent.trim())"),['快捷键','键盘','返回']);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#session-tools button')].slice(0,3).map(b=>b.id)"),['settings-open','immersive','stats-open']);
   assert(await evaluate(`(() => {
     const view = document.querySelector('#viewport').getBoundingClientRect();
     const rail = document.querySelector('#session-tools').getBoundingClientRect();
@@ -102,30 +103,21 @@ at=await probePoint();await click(at.x,at.y);
 await until("(async()=>(await(await fetch('/probe-log')).text()).includes('right\\n'))()");
 assert.equal(await clicks(),10);
 assert.equal(await evaluate("document.querySelector('#right-click').getAttribute('aria-pressed')"),'false');
-// Local panning takes priority over tablet scrolling while zoomed.
+// Tablet gestures operate on the remote page at the current fixed zoom.
 await button('#tablet');at=await probePoint();before=await probeLog();
-await drag(at,{x:at.x+25,y:at.y+30});assert.equal(await probeLog(),before);
-await operation('#zoom-fit');at=await probePoint();await drag(at,{x:at.x,y:at.y+55});
-await until("(async()=>(await(await fetch('/probe-log')).text()).includes('wheel:'))()");
-await button('#tablet');
+const fixed = await evaluate("document.querySelector('#remote').style.transform");
+await drag(at,{x:at.x,y:at.y+55});
+assert.equal(await evaluate("document.querySelector('#remote').style.transform"),fixed);
+assert((await probeLog()).slice(before.length).includes('wheel:'));
+await button('#tablet'); await operation('#zoom-fit');
 // The wheel works at the existing Windows cursor. Put it over the probe first.
 at=await probePoint();await click(at.x,at.y);await pause(180);
-const wheelLog=await probeLog();
-await button('#edge-wheel [data-step="1"]');await button('#edge-wheel [data-step="-1"]');
-const wheelOutput=(await probeLog()).slice(wheelLog.length);
-assert(wheelOutput.includes('wheel:120') && wheelOutput.includes('wheel:-120'),wheelOutput);
-const grip=await evaluate("(()=>{const r=document.querySelector('.wheel-grip').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
+const grip=await evaluate("(()=>{const r=document.querySelector('#edge-wheel').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
 const dragLog=await probeLog();
 await drag(grip,{x:grip.x,y:grip.y-46});
 const dragDelta=(await probeLog()).slice(dragLog.length);
 assert.equal([...dragDelta.matchAll(/wheel:(-?\d+)/g)].reduce((sum,m)=>sum+Number(m[1]),0),360);
-const upPoint=await evaluate("(()=>{const r=document.querySelector('#edge-wheel button').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()");
-const holdLog=await probeLog();
-await send('Input.dispatchMouseEvent',{type:'mousePressed',...upPoint,button:'left',buttons:1,clickCount:1});
-await pause(660);
-await send('Input.dispatchMouseEvent',{type:'mouseReleased',...upPoint,button:'left',buttons:0,clickCount:1});
-assert((await probeLog()).slice(holdLog.length).split('wheel:120').length>=3);
-await pause(200);const stoppedWheel=await probeLog();await pause(450);assert.equal(await probeLog(),stoppedWheel);
+assert(await evaluate("!document.querySelector('#edge-wheel button')"));
 at=await probePoint();await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:at.x,y:at.y,deltaX:0,deltaY:-100,modifiers:2});await pause(150);
 assert(await evaluate("Number(document.querySelector('#remote canvas').dataset.yanyiZoom)>1"));
 await operation('#zoom-fit');
@@ -135,15 +127,19 @@ await evaluate("for(let i=0;i<24;i++)document.querySelector('#zoom-out').click()
 await button('#zoom-fit');await button('#settings-close');
 await button('#rail-keyboard');assert(await evaluate("document.querySelector('#keyboard-full').getAttribute('aria-selected')==='true'"));
 await until("!document.querySelector('#keyboard-ime').disabled");
-await button('#keyboard-ime');await evaluate("document.querySelector('#ime-text').value='言易';true");await button('#ime-send');
+await button('#keyboard-ime');await send('Input.insertText',{text:'言易'});
 await until("(async()=>(await(await fetch('/probe-log')).text()).includes('char:35328'))()");
-await button('#keyboard-common');await button('[data-shortcut="224-4"]');
+await button('#shortcuts-open');await button('[data-shortcut="224-4"]');await button('#shortcuts-close');
 assert((await probeLog()).includes('down:ControlKey\ndown:A\nup:A\nup:ControlKey'));
 await button('#keyboard-full');await button('[data-key="224"]');await button('[data-key="5"]');await button('#keyboard-close');
 assert((await probeLog()).includes('up:B')&&(await probeLog()).includes('up:ControlKey'));
 await operation('[data-gkme="macros"]');assert.equal(await evaluate("document.querySelector('#pad').contentWindow.gkme._category"),'macros');
-await button('[data-gkme="layout"]');assert(await evaluate("document.querySelector('#pad').contentWindow.gkme.editor.isOpen"));
+await evaluate("document.querySelector('#pad').contentWindow.gkme.closeSettings(true);true"); await pause(220);
+await button('#pad-close');await button('#settings-open');await button('.choices [data-gkme="layout"]');
+assert(await evaluate("document.querySelector('#pad').contentWindow.gkme.editor.isOpen"));
+assert(await evaluate("(()=>{const f=document.querySelector('#pad').contentDocument,c=f.querySelector('#gamepad').getBoundingClientRect(),p=f.querySelector('#editpanel').getBoundingClientRect();return c.right<=p.left+.1 || c.bottom<=p.top+.1;})()"),'Layout inspector and gamepad do not overlap');
 await evaluate("(async()=>{const a=document.querySelector('#pad').contentWindow.gkme;await a._addControl('btnMacroRect');const b=a.layout.buttons.at(-1);const m=a.macroRepository.save({id:'qa-native-rfb',name:'QA native macro',durationMs:180,events:[{type:'KEY',code:4,pressed:true,timeMs:0},{type:'KEY',code:4,pressed:false,timeMs:120}]});a.macros=a.macroRepository.list();b.macroId=m.id;b.macroLongPress=false;a._saveCurrentPreset();window.qaButton=b;return true;})()");
+await evaluate("document.querySelector('#pad').contentWindow.gkme.editor.btnSave.click();true");await pause(180);
 await button('#pad-close');at=await probePoint();let n=await clicks();await click(at.x,at.y);await waitClicks(n+1);
 const beforeMacro=(await probeLog()).split('up:A').length-1;
 await evaluate("document.querySelector('#pad').contentWindow.gkme._onMacroButtonUp(qaButton);true");
@@ -164,11 +160,8 @@ assert(await evaluate("!document.querySelector('#trackpad-surface').hidden"),'Mo
 const initial = await cursor(), target = await probePoint();
 await drag(initial,target);
 assert(Math.hypot((await cursor()).x-target.x,(await cursor()).y-target.y)<4);
-n=await clicks();await button('#trackpad-buttons [data-mask="1"]');await waitClicks(n+1);
-const rightCount=(await probeLog()).split('right\n').length;
-await button('#trackpad-buttons [data-mask="4"]');
-assert.equal((await probeLog()).split('right\n').length,rightCount+1);
-await button('#trackpad-close');
+n=await clicks();await click(target.x,target.y);await waitClicks(n+1);
+await button('#trackpad-open');
 assert(await evaluate("document.querySelector('#trackpad-surface').hidden"));
 assert.equal(await clicks(),n+1,'Closing the touchpad does not click the remote desktop');
 
@@ -201,18 +194,32 @@ await send('Input.dispatchMouseEvent',{type:'mouseReleased',...mouseCenter,butto
 await button('#right-click');
 await setBehavior('right','once');await setBehavior('tablet','sticky');await setBehavior('mouse','sticky');
 
-// The native APK now requests landscape; exercise the shared web layer in that size.
+// Enable touch support before loading the mobile page so Chrome exposes the touch API.
+await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
 await send('Emulation.setDeviceMetricsOverride',{width:780,height:430,deviceScaleFactor:1,mobile:true});
 await send('Page.enable');
 const nativeStub = await send('Page.addScriptToEvaluateOnNewDocument', {source:
-  "window.qaCodecState='waiting';window.YanYiVideo={status:()=>window.qaCodecState,layout:()=>{}};"});
+  "window.qaCodecState='waiting';window.mode='hardware';window.YanYiVideo={decoderMode:()=>window.mode,selectDecoder:v=>window.mode=v,status:()=>window.qaCodecState,layout:()=>{}};"});
 await evaluate("location.search='mobile=1';true");await pause(400);await ready();await fullscreen();
 await until("!!document.querySelector('#fps-handle') && document.querySelector('#rail-codec').textContent==='JPEG'");
 assert.equal(await evaluate("typeof window.YanYiVideo?.status"),'function','Android Surface fixture installed before navigation');
+await until("!document.querySelector('#keyboard-ime').disabled");
+const desktopBox = () => evaluate("document.querySelector('#remote').getBoundingClientRect().toJSON()");
+const originalBox = await desktopBox();
+await button('#rail-keyboard');
+assert(await evaluate("document.activeElement.id==='ime-text' && document.querySelector('#keyboard-keys').hidden && document.querySelector('#keyboard').offsetHeight<=25 && getComputedStyle(document.querySelector('#ime-pane')).opacity==='0'"));
+await evaluate("window.dispatchEvent(new CustomEvent('yanyi-ime',{detail:0.42}))");
+const movedBox = await desktopBox();
+assert(movedBox.top < originalBox.top && movedBox.height === originalBox.height && movedBox.width === originalBox.width);
+await evaluate("window.dispatchEvent(new CustomEvent('yanyi-ime',{detail:0}))");
+await until("document.querySelector('#keyboard').hidden");
+assert.deepEqual(await desktopBox(),originalBox,'Dismissing the IME must restore the original desktop position');
 await evaluate("window.qaCodecState='2 c2.test.avc.decoder'");
 await until("document.querySelector('#rail-codec').textContent==='H.264'");
 await button('#stats-open');
 await until("document.querySelector('#stats-codec').textContent==='H.264 硬解' && document.querySelector('#stats-decoder').textContent==='c2.test.avc.decoder'");
+await evaluate("document.querySelector('#decoder-mode').value='software';document.querySelector('#decoder-mode').dispatchEvent(new Event('change'));true");
+await until("document.querySelector('#stats-codec').textContent==='H.264 软解'");
 before=await probeLog();await button('#stats-fps');await button('#stats-close');
 assert.equal(await probeLog(),before,'Connection panel must consume pointer input locally');
 await evaluate("window.qaCodecState='failed'");
@@ -221,7 +228,6 @@ await button('#stats-open');
 await until("document.querySelector('#stats-codec').textContent.includes('已回退') && document.querySelector('#codec-names').hidden");
 await button('#stats-close');
 await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:nativeStub.identifier});
-await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
 const touch=(x,y,id)=>({x,y,id,radiusX:2,radiusY:2,force:1});
 async function touchTap(p){await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch(p.x,p.y,1)]});await pause(45);await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
 async function touchDrag(a,b,cancel=false){
@@ -229,6 +235,18 @@ async function touchDrag(a,b,cancel=false){
   for(let i=1;i<=8;i++){await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[touch(a.x+(b.x-a.x)*i/8,a.y+(b.y-a.y)*i/8,1)]});await pause(18);}
   await send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});await pause(160);
 }
+// Verify a single two-finger tap on the mobile page without carrying touch IDs across navigation.
+await button('#trackpad-open');
+const mouseTarget = await probePoint();
+await drag(await cursor(),mouseTarget);
+const clicksBeforePair = await clicks();
+const rightCount=(await probeLog()).split('right\n').length;
+await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:240,y:160},{id:2,x:280,y:160}]});
+await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+await pause(180);
+assert.equal((await probeLog()).split('right\n').length,rightCount+1);
+assert.equal(await clicks(),clicksBeforePair);
+await button('#trackpad-open');
 // Start both contacts entirely on the black margin of a shrunken desktop.
 await button('#settings-open'); await evaluate("for(let i=0;i<16;i++)document.querySelector('#zoom-out').click();true");
 await button('#settings-close');
@@ -237,6 +255,7 @@ const marginLog=await probeLog();
 await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:marginPair(270,22)});
 await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:marginPair(310,44)});
 await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+await pause(150);
 assert(await evaluate("Number(document.querySelector('#remote canvas').dataset.yanyiZoom)>.27"));
 assert.equal(await probeLog(),marginLog);await operation('#zoom-fit');
 await setBehavior('right','hold');
@@ -415,6 +434,7 @@ await finger('touchEnd');
 await pause(80);
 assert.equal(await probeLog(),before,'A late second finger disarms the pending right click');
 await operation('[data-gkme="macros"]');
+await evaluate("document.querySelector('#pad').contentWindow.gkme.closeSettings(true);true"); await pause(220);
 assert(await evaluate("(()=>{const v=document.querySelector('#viewport').getBoundingClientRect(),p=document.querySelector('#pad').getBoundingClientRect();return v.width>200&&p.width>200&&p.left>=v.right;})()"));
 assert(await evaluate("(()=>{const f=document.querySelector('#fps-handle').getBoundingClientRect(),v=document.querySelector('#viewport').getBoundingClientRect();return f.left>=v.left&&f.right<=v.right;})()"));
 await button('#rail-keyboard');assert(await evaluate("!document.querySelector('#keyboard').hidden && !document.querySelector('#pad').hidden"));await button('#rail-keyboard');await button('#pad-close');
@@ -428,9 +448,14 @@ await button('#settings-open');
 assert(await evaluate("['#quality-options','#rate-options','#rotate','#zoom-fit','#return-yanyi'].every(id=>{const b=document.querySelector(id).getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight;})"));
 assert(await evaluate("!document.querySelector('#rail-pad') && !!document.querySelector('#quick-gkme')"));
 await screenshot('operations');await button('#quick-gkme');await screenshot('gkme-split');
+assert(await evaluate("!document.querySelector('#gkme-tabs') && document.querySelector('#pad-close').getBoundingClientRect().top >= document.querySelector('#rail-keyboard').getBoundingClientRect().bottom"));
+await evaluate("document.querySelector('#pad').contentWindow.gkme.layout.cb.onOpenSettings();true");
+assert(await evaluate("document.querySelector('#pad').contentWindow.gkme._category==='assist'"));
+await evaluate("document.querySelector('#pad').contentDocument.getElementById('pad-play').click();true"); await pause(220);
 await send('Emulation.setDeviceMetricsOverride',{width:568,height:320,deviceScaleFactor:1,mobile:true});await pause(200);
 assert(await evaluate("(()=>{const v=document.querySelector('#viewport').getBoundingClientRect(),p=document.querySelector('#pad').getBoundingClientRect();return v.width>240&&p.width>200&&p.left>=v.right&&p.right<=innerWidth;})()"));
-await button('#settings-close');await fullscreen();
+assert(await evaluate("(()=>{const l=document.querySelector('#pad').contentWindow.gkme.layout;return l.buttons.filter(b=>b.visible).every(b=>{const r=l.gridRect(b);return r.x>=-.1 && r.y>=-.1 && r.x+r.w<=l.cssW+.1 && r.y+r.h<=l.cssH+.1;});})()"), 'Controls must fit the split viewport');
+await button('#pad-close');await fullscreen();
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await pause(200);
 await fullscreen();await button('#stats-open');await screenshot('portrait-stats');await button('#stats-close');await button('#settings-open');await button('#quick-gkme');
 assert(await evaluate("(()=>{const v=document.querySelector('#viewport').getBoundingClientRect(), p=document.querySelector('#pad').getBoundingClientRect();return p.top>=v.bottom&&p.width>=v.width-20&&v.height>200;})()"),'Portrait split stacks the controls under the image');
@@ -439,9 +464,9 @@ await evaluate("location.search='mobile=1&blind=1';true");
 await until("location.search==='?mobile=1&blind=1' && document.readyState!=='loading' && document.querySelector('#pad')?.contentWindow?.gkme?.conn?.connected && document.querySelector('#rail-keyboard')?.disabled===false");
 await button('#rail-keyboard');assert(await evaluate("!document.querySelector('#keyboard').hidden&&document.querySelector('#keyboard').clientWidth>300"));await button('#keyboard-close');
 assert(await evaluate("!document.querySelector('#pad').hidden"), 'Closing the blind keyboard restores the controller');
-await button('#settings-close');await button('#settings-close');
+await button('#pad-close');await button('#settings-close');
 assert(await evaluate("!document.querySelector('#pad').hidden"), 'Closing the blind tools returns to the controller');
-await button('#settings-close');await button('#return-yanyi');
+await button('#pad-close');await button('#return-yanyi');
 await until("location.search==='?action=return-to-yanyi'");
 assert.deepEqual(errors,[]);
 console.log('PASS: landscape and portrait toolbars, immersive mode, live stats, rotated pointer input, mouse and touch gestures, keyboard, GKME macros, split and blind sessions, JPEG color fidelity.');

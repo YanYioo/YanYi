@@ -13,6 +13,9 @@ final _logger = Logger('AndroidSaf');
 /// Older versions might also work but the encoded content URI is not guaranteed to work with our algorithm.
 const contentUriMinSdk = 27;
 
+Future<void> shareChatMessage({String? path, String? text}) =>
+    _methodChannel.invokeMethod<void>('shareChatMessage', path == null ? {'text': text} : {'path': path});
+
 Future<PickDirectoryResult?> pickDirectoryAndroid() async {
   final result = await _methodChannel.invokeMethod<Map>('pickDirectory');
   if (result == null) {

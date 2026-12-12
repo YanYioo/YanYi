@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'trusted_devices.dart';
 import 'package:localsend_app/assist/connection_page.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
@@ -16,12 +18,16 @@ class AssistRoleSettings extends StatefulWidget {
 
 class _RoleSettingsState extends State<AssistRoleSettings> {
   String? role;
+  bool persistent = true;
   bool ready = false;
   bool starting = false;
 
   @override
   void initState() {
     super.initState();
+    AssistTrust.persistent().then((v) {
+      if (mounted) setState(() => persistent = v);
+    });
     assistRole().then((v) {
       if (mounted)
         setState(() {
@@ -80,6 +86,25 @@ class _RoleSettingsState extends State<AssistRoleSettings> {
           value: role == 'host',
           onChanged: ready && !starting ? (_) => choose('host') : null,
         ),
+        if (Platform.isWindows) ...[
+          SwitchListTile(
+            title: const Text('持续连接'),
+            subtitle: Text(persistent ? '可为指定设备记住授权' : '单次连接，每次询问'),
+            value: persistent,
+            onChanged: (v) async {
+              await AssistTrust.setMode(v);
+              if (mounted) setState(() => persistent = v);
+            },
+          ),
+          if (persistent)
+            TextButton(
+              onPressed: () async {
+                await AssistTrust.clear();
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已清除设备授权，下次连接将询问')));
+              },
+              child: const Text('清除已记住的设备授权'),
+            ),
+        ],
         Padding(
           padding: const EdgeInsets.all(12),
           child: FilledButton(

@@ -1127,3 +1127,30 @@ html.force-landscape body {
 }
 .macrosavedlg .dlginput { margin-top: 0; }
 .macroadlgbtnrow { flex-wrap: wrap; }
+
+/* Embedded remote controls need a separate inspector, even on a small phone. */
+body.layout-editing { --inspector:clamp(188px,30vw,310px); }
+body.layout-editing #topbar, body.layout-editing #editHeader, body.layout-editing #editSep { display:none; }
+body.layout-editing #gamepad { width:calc(100% - var(--inspector)); right:auto; }
+body.layout-editing #editpanel {
+  top:0 !important; right:0 !important; left:auto !important; bottom:0;
+  width:var(--inspector); height:100%; min-width:0; background:#161d26;
+  border:0; border-left:1px solid #364153; animation:none;
+}
+body.layout-editing #editScroll { min-height:0; padding:0 4px 8px; }
+body.layout-editing #editActions {
+  position:sticky; top:0; z-index:3; padding:6px 0; background:#161d26;
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+}
+body.layout-editing #editActions button { border-radius:6px; background:#2b3544; }
+body.layout-editing #editActions button:first-child { color:#9efaff; background:#20444d; }
+@media (orientation:portrait) {
+  body.layout-editing { --inspector:46%; }
+  body.layout-editing #gamepad { width:100%; height:calc(100% - var(--inspector)); bottom:auto; }
+  body.layout-editing #editpanel { top:auto !important; width:100%; height:var(--inspector); border:0; border-top:1px solid #364153; }
+  body.layout-editing #editActions { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+
+#pad-sensitivity, #pad-wheel-speed { width:100%; min-height:32px; accent-color:#51dce6; }
+.assist-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:8px; }
+.assist-actions button { min-height:42px; padding:6px; border-radius:8px; background:#283645; color:#f1f6ff; border:1px solid #3d4c5e; }

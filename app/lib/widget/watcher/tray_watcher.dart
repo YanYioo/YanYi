@@ -1,3 +1,6 @@
+import 'package:localsend_app/web_helper/incoming_notice.dart';
+import 'package:localsend_app/web_helper/panel.dart';
+import 'package:routerino/routerino.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/util/native/exit_helper.dart';
@@ -38,6 +41,8 @@ class _TrayWatcherState extends State<TrayWatcher> with TrayListener {
       await trayManager.popUpContextMenu();
     } else {
       await showFromTray();
+      final peer = takeTrayPeer();
+      if (peer != null && mounted) await Routerino.context.push(() => Conversation(peer));
     }
   }
 

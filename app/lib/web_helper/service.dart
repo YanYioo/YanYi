@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:isolate';
 import 'package:archive/archive_io.dart';
+import 'package:uri_content/uri_content.dart';
 import 'package:path/path.dart' as paths;
 import 'package:localsend_app/web_helper/page.dart';
 
@@ -258,7 +259,16 @@ class BrowserHelper {
     final safeName = _label(name).replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_');
     final copied = File('${dir.path}/${_secret()}-$safeName');
     try {
-      await File(path).copy(copied.path);
+      if (Platform.isAndroid && path.startsWith('content://')) {
+        final sink = copied.openWrite();
+        try {
+          await sink.addStream(UriContent().getContentStream(Uri.parse(path)));
+        } finally {
+          await sink.close();
+        }
+      } else {
+        await File(path).copy(copied.path);
+      }
       return BrowserItem(name, copied.path, false);
     } catch (_) {
       if (await copied.exists()) await copied.delete();

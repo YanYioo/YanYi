@@ -4,7 +4,7 @@ import { el, row, section, toggle, slider, select, button, colorInput } from "./
 import { showConfirm, showSponsorDialog, showLicenseDialog } from "./dialog.js";
 import { DISPLAY_MODES } from "./controls.js";
 import { DEFAULT_APPEARANCE, normalizeButton } from "./layout.js";
-import { DEFAULT_SETTINGS, savePresets, APP_VERSION } from "./state.js";
+import { DEFAULT_SETTINGS, saveSettings, savePresets, APP_VERSION } from "./state.js";
 import { connectedGamepads, deviceMotorCount, gamepadActuator } from "./haptics.js";
 import { t, LANGUAGES, getLanguage, setLanguage } from "./i18n.js";
 import { GYRO_ORIENTATION } from "./gyro.js";
@@ -24,6 +24,61 @@ function applyAppearance(app) {
 const POLL_RATES = [30, 45, 60, 90, 100, 120, 200, 250, 300, 500, 750, 1000];
 
 export const PAGES = {
+  assist(app, root) {
+    const speed = el("input", {id:"pad-sensitivity", type:"range", min:"25", max:"400", step:"5"});
+    speed.value = String(app.settings.padSensitivity || 100);
+    const value = el("output", {text:speed.value + "%"});
+    speed.oninput = () => {
+      app.settings.padSensitivity = Number(speed.value);
+      value.textContent = speed.value + "%";
+      saveSettings(app.settings);
+    };
+    const wheel = el("input", {id:"pad-wheel-speed", type:"range", min:"25", max:"300", step:"5"});
+    wheel.value = String(app.settings.padWheelSpeed || 100);
+    const percent = el("output", {text:wheel.value + "%"});
+    wheel.oninput = () => {
+      app.settings.padWheelSpeed = Number(wheel.value);
+      percent.textContent = wheel.value + "%";
+      saveSettings(app.settings);
+    };
+    root.append(section("触控板", [row("鼠标灵敏度",value),speed,row("滚轮灵敏度",percent),wheel]));
+    const actions = el("div",{class:"assist-actions"});
+    const action = (label, id, fn) => {
+      const item = button(label,fn);
+      item.id = id;
+      actions.append(item);
+    };
+    action("返回手柄","pad-play",()=>app.closeSettings(true));
+    action("按键布局","pad-layout",()=>app.enterEditMode());
+    action("组合宏","pad-macros",()=>app._selectCategory("macros"));
+    if (app.conn.ws?.yanyiNative) action("键鼠映射","pad-mapping",()=>{
+      window.frameElement.dispatchEvent(new Event("pad-mapping"));
+    });
+    const binding = window.yanyiAssist.isMapping();
+    action(binding ? "取消触点映射" : "触点映射","pad-touch-map",()=>{
+      app.closeSettings(true);
+      window.yanyiAssist.toggleMapping();
+      if (!binding) app._toast("按下手柄按键，再点选画面中的位置");
+    });
+    root.append(section("手柄操作",[actions]));
+    if (app.conn.ws?.yanyiTouch) {
+      for (const [axis,label] of [['leftStick','左摇杆中心'],['rightStick','右摇杆中心']]) {
+        action(label, 'pad-'+axis, ()=>{
+          app.closeSettings(true);
+          if (!window.yanyiAssist.bindStick(axis)) app._toast("请先开启分屏并等待远端画面");
+        });
+      }
+      const radius = el("input", {id:"stick-radius", type:"range", min:"3", max:"35", step:"1"});
+      radius.value=String(app.settings.stickRadius || 12);
+      const display=el("output",{text:radius.value+"%"});
+      radius.oninput=()=>{
+        app.settings.stickRadius=Number(radius.value);
+        display.textContent=radius.value+"%";
+        saveSettings(app.settings);
+      };
+      root.append(section("手机触控",[row("摇杆半径（屏幕短边）",display), radius]));
+    }
+  },
   connection(app, root) {
     const hz = POLL_RATES.includes(app.settings.pollingHz) ? app.settings.pollingHz : 120;
     root.appendChild(

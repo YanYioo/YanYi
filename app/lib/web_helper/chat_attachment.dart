@@ -67,13 +67,25 @@ Future<void> openChatAttachment(BuildContext context, String path, {bool folder 
 }
 
 class ChatAttachmentMenu extends StatelessWidget {
+  bool _mobile(BuildContext context) => {TargetPlatform.android, TargetPlatform.iOS}.contains(Theme.of(context).platform);
+
   final String? path;
   final Widget child;
   final VoidCallback? onDelete;
+  final VoidCallback? onForward;
   final String deleteLabel;
   final String? copyText;
   final bool allowFileDeletion;
-  const ChatAttachmentMenu({this.path, required this.child, this.onDelete, this.deleteLabel = '删除消息', this.copyText, this.allowFileDeletion = false, super.key});
+  const ChatAttachmentMenu({
+    this.path,
+    required this.child,
+    this.onDelete,
+    this.onForward,
+    this.deleteLabel = '删除消息',
+    this.copyText,
+    this.allowFileDeletion = false,
+    super.key,
+  });
 
   Future<void> _show(BuildContext context, Offset pos) async {
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -85,12 +97,29 @@ class ChatAttachmentMenu extends StatelessWidget {
         if (path != null) const PopupMenuItem(value: 'open', child: Text('直接打开')),
         if (path != null) const PopupMenuItem(value: 'folder', child: Text('打开所在文件夹')),
         if (copyText != null) const PopupMenuItem(value: 'copy', child: Text('复制文字')),
+        if (onForward != null) const PopupMenuItem(value: 'forward', child: Text('转发')),
+        if (_mobile(context) && (path != null || copyText != null))
+          const PopupMenuItem(value: 'share', child: Text('转发到其他应用')),
         if (onDelete != null) PopupMenuItem(value: 'delete', child: Text(deleteLabel)),
         if (allowFileDeletion && path != null) const PopupMenuItem(value: 'purge', child: Text('彻底删除')),
       ],
     );
     if (choice == null || !context.mounted) return;
-    if (choice == 'copy') {
+    if (choice == 'forward') {
+      onForward?.call();
+    } else if (choice == 'share') {
+      try {
+        if (Theme.of(context).platform == TargetPlatform.iOS) {
+          await const MethodChannel('ios-delegate-channel').invokeMethod<void>('shareChatMessage', path == null ? {'text': copyText} : {'path': path});
+        } else {
+          await android.shareChatMessage(path: path, text: copyText);
+        }
+      } on PlatformException catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message ?? '无法打开系统分享面板')));
+        }
+      }
+    } else if (choice == 'copy') {
       await Clipboard.setData(ClipboardData(text: copyText!));
     } else if (choice == 'delete' || choice == 'purge') {
       final purge = choice == 'purge';
@@ -120,11 +149,11 @@ class ChatAttachmentMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (path == null && onDelete == null) return child;
+    if (path == null && copyText == null && onDelete == null && onForward == null) return child;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPressStart: Theme.of(context).platform == TargetPlatform.android ? (e) => _show(context, e.globalPosition) : null,
-      onSecondaryTapUp: Theme.of(context).platform == TargetPlatform.windows ? (e) => _show(context, e.globalPosition) : null,
+      onLongPressStart: _mobile(context) ? (e) => _show(context, e.globalPosition) : null,
+      onSecondaryTapUp: {TargetPlatform.android, TargetPlatform.windows}.contains(Theme.of(context).platform) ? (e) => _show(context, e.globalPosition) : null,
       child: child,
     );
   }

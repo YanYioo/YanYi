@@ -28,10 +28,6 @@ main { display: flex; flex: 1; min-width: 0; min-height: 0; position: relative; 
 #trackpad-surface { position: absolute; inset: 0; z-index: 2; touch-action: none; user-select: none; cursor: crosshair; }
 #trackpad-cursor { position: absolute; width: 18px; height: 21px; pointer-events: none; filter: drop-shadow(0 1px 2px #000); }
 #trackpad-cursor::after { content: ""; display: block; height: 100%; background: white; clip-path: polygon(0 0, 94% 62%, 56% 65%, 38% 100%); }
-#trackpad-buttons { position: absolute; bottom: max(8px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; }
-#trackpad-buttons button { min-width: 44px; min-height: 44px; white-space: nowrap; padding: 5px; background: #121826e8; touch-action: none; }
-#trackpad-buttons button:active { color: var(--accent); }
-#trackpad-buttons #trackpad-close { font-size: 18px; margin-left: 4px; }
 aside {
   position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 64vw); max-width: 100%; z-index: 6;
   display: flex; flex-direction: column; overflow-y: auto; gap: 10px;
@@ -46,7 +42,6 @@ body.pad-only aside { position: relative; inset: auto; width: 100%; max-width: n
 
 
 .section-head{display:flex;justify-content:space-between;align-items:center;gap:7px}.section-head strong{font-size:16px}.section-head button{padding:3px 10px;font-size:21px;background:transparent}
-#pad-close{font-size:12px;padding:7px 8px;margin-left:auto}
 .panel-heading { min-width: 0; }
 .panel-heading small, #stats-session { display: block; font-size: 11px; margin-top: 3px; }
 #settings-close, #stats-close { width: 44px; height: 44px; flex: none; line-height: 1; }
@@ -85,7 +80,6 @@ aside.editing .tool-group,aside.editing #gesture-help,aside.editing #return-yany
 #keyboard .section-head{margin-bottom:8px}#keyboard .segments{margin-right:auto;margin-left:8px}
 #keyboard-keys{max-width:1000px;margin:auto;display:flex;flex-direction:column;gap:5px}
 #keyboard-tip{font-size:11px;display:block;text-align:center;margin:6px 0 0;color:#adb6bf}
-#keyboard-shortcuts{max-width:1000px;margin:auto;display:grid;grid-template-columns:repeat(6,1fr);gap:6px}#keyboard-shortcuts button{min-height:42px;padding:7px 4px;font-size:12px}#keyboard-shortcuts small{display:block;font-size:10px;margin-top:3px}
 .key-row{display:flex;gap:4px}.key-row button{flex:1;min-width:0;min-height:34px;padding:5px 1px;font-size:12px;touch-action:none;user-select:none;-webkit-user-select:none}.key-row button.wide{flex:1.7}.key-row button.space{flex:4}.key-row button.held{background:var(--active);border-color:var(--accent)}
 @media (max-width: 700px) {
   body.gkme-split aside.editing { width: 48%; padding: 6px; gap: 5px; }
@@ -110,16 +104,16 @@ aside.editing .tool-group,aside.editing #gesture-help,aside.editing #return-yany
   display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
   min-height: 0; padding: 4px 2px; font-size: 12px; color: #eef1f6; background: transparent; border: 0; border-radius: 0;
 }
-#edge-wheel { position:absolute; z-index:3; right:max(3px,env(safe-area-inset-right)); top:50%; transform:translateY(-50%); width:40px; padding:2px; display:grid; place-items:stretch; touch-action:none; border-radius:19px; background:#141b23aa; border:1px solid #ffffff35; }
-#edge-wheel button { min-height:30px; padding:0; border:0; background:transparent; color:#e3e9ec; touch-action:none; }
-#edge-wheel .wheel-grip { height:45px; display:grid; place-items:center; }
-.wheel-grip i { width:12px; height:26px; background:repeating-linear-gradient(to bottom,#e0e3e6 0 2px,transparent 2px 5px); border-radius:3px; }
-#edge-wheel.rolling { background:#263848e8; }
+#edge-wheel { position:absolute; z-index:3; top:max(48px,env(safe-area-inset-top)); bottom:0; right:0; width:32px; touch-action:none; }
 body.immersive #edge-wheel, body.tools-visible #edge-wheel, aside.editing #split-choice { display:none; }
 body.pad-only.gkme-open #session-tools { display:none; }
-#rail-keyboard { position:fixed; z-index:12; top:max(4px,env(safe-area-inset-top)); right:max(2px,env(safe-area-inset-right)); width:46px; min-height:44px; display:grid; place-items:center; gap:1px; padding:2px; color:#eff8fc; background:#141d2be8; border:1px solid #ffffff36; border-radius:11px 0 0 11px; font-size:10px; }
-#rail-keyboard[aria-pressed=true] { background:#20444d; border-color:var(--accent); }
-@media (orientation:landscape) { #session-tools { padding-top:calc(50px + env(safe-area-inset-top)); } }
+#pad-dock { width:46px; position:fixed; z-index:12; top:max(4px,env(safe-area-inset-top)); right:max(2px,env(safe-area-inset-right)); display:grid; gap:2px; touch-action:none; user-select:none; -webkit-user-select:none; }
+#pad-dock.dragging { outline:1px solid var(--accent); border-radius:10px; }
+#rail-keyboard, #shortcuts-open, #pad-close { touch-action:none; width:46px; min-height:44px; display:grid; place-items:center; gap:1px; padding:2px; color:#eff8fc; background:#141d2be8; border:1px solid #ffffff36; border-radius:11px 0 0 11px; font-size:10px; }
+#pad-close { min-height:36px; font-size:12px; }
+@media (orientation:landscape) { body.gkme-split #session-tools { padding-top:calc(134px + env(safe-area-inset-top)); } }
+#shortcuts-open[aria-expanded=true], #rail-keyboard[aria-pressed=true] { background:#20444d; border-color:var(--accent); }
+@media (orientation:landscape) { #session-tools { padding-top:calc(96px + env(safe-area-inset-top)); } }
 body.pad-only .section-head { padding-right:48px; }
 #keyboard { position:fixed; z-index:10; bottom:max(2px,env(safe-area-inset-bottom)); left:max(2px,env(safe-area-inset-left)); right:calc(4px + var(--rail) + env(safe-area-inset-right)); max-height:calc(100% - 54px); border-radius:12px; box-shadow:0 4px 24px #0008; overscroll-behavior:contain; }
 @media(orientation:portrait) { #keyboard { right:max(2px,env(safe-area-inset-right)); bottom:calc(55px + env(safe-area-inset-bottom)); } }
@@ -178,3 +172,94 @@ body.tools-visible #fps-dock { visibility: hidden; }
 :root.native-video { color-scheme: normal; background: transparent; }
 body.native-video, .native-video #remote, .native-video #remote > div { background: transparent !important; }
 .native-video #remote canvas { opacity: 0; }
+
+#shortcut-panel { position:fixed; z-index:11; padding:6px; background:#171d29; border:1px solid #3c4659; border-radius:10px; width:min(calc(var(--cols)*58px + 14px),94vw); max-height:92vh; overflow:hidden; }
+#shortcut-panel { padding-top: 0; }
+#shortcut-panel .section-head { position:relative; margin:0; height:16px; gap:0; }
+#shortcut-handle { flex:1; height:100%; padding:0; cursor:move; touch-action:none; display:grid; place-items:center; }
+#shortcut-handle::before { content:''; width:min(52px,65%); height:1px; background:#d2d9e4; }
+#shortcuts-close { width:22px; height:16px; font-size:14px; line-height:14px; padding:0; }
+#keyboard-shortcuts { display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); gap:3px; padding:0; max-height:min(calc(var(--rows)*41px - 3px),65vh); overflow-y:auto; touch-action:pan-y; overscroll-behavior:contain; }
+#keyboard-shortcuts button { min-width:0; height:38px; padding:2px; overflow:hidden; font-size:12px; }
+#shortcut-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); max-height:180px; overflow-y:auto; }
+#shortcut-options label { font-size:12px; overflow-wrap:anywhere; }
+#shortcut-settings > label, .decoder-choice { display:flex; justify-content:space-between; gap:10px; align-items:center; margin:5px 0; }
+body.immersive #shortcut-panel { display:none; }
+
+#rail-keyboard, #session-tools { touch-action:none; }
+
+/* Keep the IME focus target editable, but out of the visible desktop. */
+#keyboard.mobile-keyboard { padding: 0; border: 0; border-radius: 4px; box-shadow: none; }
+#keyboard.mobile-keyboard .section-head { gap: 0; margin: 0; padding: 0; }
+#keyboard.mobile-keyboard .section-head strong,
+#keyboard.mobile-keyboard #keyboard-tip,
+#keyboard.mobile-keyboard .segments button[aria-selected=true] { display: none; }
+#keyboard.mobile-keyboard .segments { flex: 1; margin: 0; padding: 0; background: transparent; }
+#keyboard.mobile-keyboard .segments button {
+    height: 12px; padding: 0; font-size: 0; display: grid; place-items: center;
+}
+#keyboard.mobile-keyboard .segments button::before {
+    content: ''; width: 52px; height: 1px; background: #bbc6d4;
+}
+#keyboard.mobile-keyboard #keyboard-close { width: 42px; height: 12px; line-height: 11px; font-size: 13px; padding: 0; }
+#keyboard.mobile-keyboard.ime-only {
+    bottom: max(var(--ime-bottom, 0px), env(safe-area-inset-bottom));
+    max-height: none; overflow: hidden;
+}
+#keyboard.mobile-keyboard.ime-only #ime-pane {
+    position: absolute; top: 0; left: 0; width: 1px; height: 1px;
+    padding: 0; opacity: 0; pointer-events: none; overflow: hidden;
+}
+#keyboard.mobile-keyboard.ime-only #ime-text { width: 1px; height: 1px; padding: 0; border: 0; }
+#keyboard.mobile-keyboard:not(.ime-only) #keyboard-keys { padding: 2px 5px 6px; }
+
+#shortcut-settings { flex: none; }
+#shortcut-editor { background: #101521; border-radius: 9px; padding: 8px; margin: 6px 0; }
+#shortcut-editor summary { cursor: pointer; color: var(--accent); }
+#shortcut-draft { padding: 7px 0; font-size: 12px; overflow-wrap: anywhere; }
+#shortcut-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 3px;
+    max-height: min(35vh, 205px); overflow-y: auto; touch-action: pan-y; }
+#shortcut-picker button, .shortcut-actions button, #shortcut-custom button {
+    padding: 2px; font-size: 12px; min-height: 34px; overflow-wrap: anywhere;
+}
+#shortcut-picker button[aria-pressed=true] { color: var(--accent); }
+.shortcut-actions, #shortcut-custom > div { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.shortcut-actions button, #shortcut-custom button { min-width: 48px; }
+#shortcut-add { flex: 1; background: var(--active); color: var(--accent); }
+#shortcut-custom label { flex: 1; overflow-wrap: anywhere; }
+#shortcut-custom button { color: #ffc2b9; }
+#keyboard-shortcuts button { overflow-wrap: anywhere; line-height: 1.1; }
+
+/* Keep game controls clear of the toolbars on short landscape displays. */
+#settings.editing { padding: 3px; gap: 3px; overflow: hidden; }
+#settings.editing > .section-head { display:none; }
+body.pad-only #settings.editing { padding: max(3px,env(safe-area-inset-top)) max(3px,env(safe-area-inset-right)) max(3px,env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left)); }
+#pad-keys { color: inherit; background: #171d29; width: min(510px, 94vw); max-height: 88dvh; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+#pad-keys[open] { display: flex; flex-direction: column; gap: 10px; }
+#pad-keys::backdrop { background: #0009; }
+#pad-key-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 8px 14px; overflow-y: auto; }
+#pad-key-list label { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+#pad-key-list select { max-width: 58%; padding: 7px 3px; }
+.pad-actions { display: flex; gap: 6px; }
+.pad-actions button { flex: 1; font-size: 13px; padding: 8px 2px; }
+#pad-done { color: var(--accent); background: var(--active); }
+#pad-target { position: absolute; inset: 0; z-index: 6; touch-action: none; cursor: crosshair; box-shadow: inset 0 0 0 2px var(--accent); }
+#pad-target span { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 100%; padding: 4px; font-size: 12px; border-radius: 8px; background: #101521de; }
+#pad-target button { font-size: 12px; margin-left: 4px; padding: 6px; }
+body.gkme-open #fps-dock { display: none; }
+
+/* The embedded editor owns the available area until Save or Discard. */
+body.layout-editor #settings.editing { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.layout-editor #settings > .section-head,
+body.layout-editor #shortcut-panel, body.layout-editor #pad-dock { display: none; }
+body.layout-editor #pad { border: 0; border-radius: 0; }
+
+#wheel-settings { flex:none; }
+#wheel-settings label { display:flex; justify-content:space-between; align-items:center; }
+#wheel-percent { color:var(--accent); font-variant-numeric:tabular-nums; }
+#wheel-speed { margin:0; width:100%; height:28px; touch-action:pan-y; accent-color:var(--accent); }
+#mode-settings { flex:none; }
+body.tools-visible #pad-dock, body.pad-settings-open #pad-dock { display:none; }
+body.immersive #shortcuts-open { display:none; }
+#left-controls button.locked { outline:1px solid var(--accent); outline-offset:-2px; }
+#left-controls button.locked::after { content:""; width:4px; height:4px; background:var(--accent); display:block; margin:2px auto 0; border-radius:50%; }

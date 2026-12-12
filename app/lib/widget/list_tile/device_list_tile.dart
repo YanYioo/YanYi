@@ -30,6 +30,32 @@ class DeviceListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Theme.of(context).platform == TargetPlatform.windows && progress == null && info == null) {
+      final name = nameOverride ?? device.alias;
+      final details = [
+        if (device.deviceModel != null) device.deviceModel!,
+        device.ip == null
+            ? 'WebRTC'
+            : device.https
+            ? 'HTTPS'
+            : 'HTTP',
+      ].join(' · ');
+      return ListTile(
+        contentPadding: const EdgeInsets.only(left: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        leading: Icon(device.deviceType.icon, size: 20),
+        title: Tooltip(
+          message: name,
+          child: Text(isFavorite ? '★ $name' : name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        subtitle: Tooltip(
+          message: details,
+          child: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        trailing: onDetailsTap == null ? null : IconButton(tooltip: '设备详情', icon: const Icon(Icons.info_outline, size: 18), onPressed: onDetailsTap),
+        onTap: onTap,
+      );
+    }
     final badgeColor = Color.lerp(Theme.of(context).colorScheme.secondaryContainer, Colors.white, 0.3)!;
     return CustomListTile(
       icon: Icon(device.deviceType.icon, size: 46),

@@ -20,6 +20,16 @@ class Channel extends Fake implements WebSocket {
 }
 
 void main() {
+  test('4K requires capability and drops to HD when input stalls', () {
+    final p = PreviewPacer()
+      ..mode = 120
+      ..preference = 'uhd';
+    expect(p.edge, 960);
+    p.uhd = true;
+    expect(p.command, 'preview 120 3840 84');
+    p.observeInput(130);
+    expect(p.edge, 1920);
+  });
   test('video preferences change the actual encoder budget and retain congestion fallback', () {
     final pacer = PreviewPacer();
     expect(pacer.command, 'preview 30 960 62');

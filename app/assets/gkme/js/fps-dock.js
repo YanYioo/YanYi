@@ -10,7 +10,7 @@ export function createFpsDock(rate, onChange, viewport = document.body) {
   handle.setAttribute('aria-expanded', 'false');
   const menu = document.createElement('div');
   menu.id = 'fps-menu'; menu.hidden = true;
-  for (const value of [30, 60, 0]) {
+  for (const value of [30, 60, 120, 0]) {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.rate = value;
     button.textContent = value ? value + ' 帧' : '最高';

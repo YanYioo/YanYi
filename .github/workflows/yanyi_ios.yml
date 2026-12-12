@@ -1,0 +1,43 @@
+name: YanYi iOS build
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/**']
+    paths: ['app/**', 'packages/**', '.github/workflows/yanyi_ios.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: flutter-actions/setup-flutter@v4
+        with:
+          version: '3.41.9'
+          channel: stable
+      - name: Resolve workspace and Rust targets
+        run: |
+          flutter pub get
+          rustup target add aarch64-apple-ios
+      - name: Compile iPhone application without signing
+        working-directory: app
+        run: |
+          flutter build ios --release --no-codesign
+          version=$(awk '/^version:/{print $2}' pubspec.yaml)
+          app=build/ios/iphoneos/Runner.app
+          for plist in "$app/Info.plist" "$app/PlugIns/ShareExtension.appex/Info.plist"; do
+            short=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")
+            number=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")
+            test "$short+$number" = "$version"
+          done
+          ditto -c -k --keepParent "$app" build/ios/unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YanYi-iOS-unsigned
+          path: app/build/ios/unsigned.zip
+          retention-days: 7

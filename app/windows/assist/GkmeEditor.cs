@@ -6,12 +6,34 @@ using Microsoft.Web.WebView2.WinForms;
 
 class GkmeEditor {
     sealed class EditorForm : Form {
+        private System.Drawing.Rectangle savedBounds;
+        private FormWindowState previousState;
+        private bool immersive;
+        protected override bool ShowWithoutActivation { get { return true; } }
         public EditorForm() {
-            FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
-            Bounds = Screen.FromPoint(Cursor.Position).Bounds;
-            MaximizedBounds = Bounds;
-            WindowState = FormWindowState.Maximized;
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            var width = Math.Min(area.Width, Math.Max(640, area.Width * 3 / 5));
+            var height = Math.Min(area.Height, Math.Max(420, area.Height * 3 / 4));
+            MinimumSize = new System.Drawing.Size(Math.Min(420, area.Width), Math.Min(280, area.Height));
+            Bounds = new System.Drawing.Rectangle(area.Right-width,area.Top+(area.Height-height)/2,width,height);
+        }
+
+        public void SetImmersive(bool value) {
+            if (immersive == value) return;
+            immersive = value;
+            if (value) {
+                var monitor = Screen.FromControl(this);
+                previousState = WindowState;
+                savedBounds = previousState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                WindowState = FormWindowState.Normal;
+                FormBorderStyle = FormBorderStyle.None;
+                Bounds = monitor.Bounds;
+            } else {
+                FormBorderStyle = FormBorderStyle.Sizable;
+                Bounds = savedBounds;
+                WindowState = previousState;
+            }
         }
     }
     static void Report(Exception error) {
@@ -43,7 +65,13 @@ class GkmeEditor {
                     web.CoreWebView2.NavigationStarting+=(o,a)=>{if(a.Uri!=url.AbsoluteUri)a.Cancel=true;};
                     web.CoreWebView2.WebMessageReceived+=(o,a)=>{
                         if(a.Source!=url.AbsoluteUri)return;
-                        try {if(a.TryGetWebMessageAsString()=="return-to-yanyi")form.Close();} catch(ArgumentException) { }
+                        try {
+                            switch(a.TryGetWebMessageAsString()) {
+                                case "return-to-yanyi": form.Close(); break;
+                                case "enter-fullscreen": form.SetImmersive(true); break;
+                                case "exit-fullscreen": form.SetImmersive(false); break;
+                            }
+                        } catch(ArgumentException) { }
                     };
                     web.Source=url;
                 } catch(Exception error) {

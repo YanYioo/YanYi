@@ -172,7 +172,7 @@ struct Encoder {
 };
 }
 extern "C" __declspec(dllexport) void* avc_open(int width, int height, int fps, int bitrate, wchar_t* name, int chars) {
-    if (width<2 || height<2 || width>1920 || height>1920 || (width|height)&1 || fps<1 || fps>60 || !name || chars<2) return nullptr;
+    if (width<2 || height<2 || width>3840 || height>3840 || (width|height)&1 || fps<1 || fps>120 || !name || chars<2) return nullptr;
     try {
         std::unique_ptr<Encoder> e(new Encoder());
         check(CoInitializeEx(nullptr, COINIT_MULTITHREADED)); e->com = true;

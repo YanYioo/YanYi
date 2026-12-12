@@ -77,7 +77,7 @@ target_compile_features(AvcEncoder PRIVATE cxx_std_17)
 install(TARGETS AvcEncoder RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
 set(ASSIST_HOST "${CMAKE_CURRENT_BINARY_DIR}/AttendedHost.exe")
 add_custom_command(OUTPUT "${ASSIST_HOST}"
-  COMMAND "${ASSIST_CSC}" /nologo /target:winexe "/out:${ASSIST_HOST}" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "${CMAKE_CURRENT_SOURCE_DIR}/assist/AttendedHost.cs" "${CMAKE_CURRENT_SOURCE_DIR}/assist/YanYiText.cs"
+  COMMAND "${ASSIST_CSC}" /nologo /target:winexe "/out:${ASSIST_HOST}" "/lib:$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319/WPF" /reference:UIAutomationClient.dll /reference:UIAutomationTypes.dll /reference:WindowsBase.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "${CMAKE_CURRENT_SOURCE_DIR}/assist/AttendedHost.cs" "${CMAKE_CURRENT_SOURCE_DIR}/assist/YanYiText.cs"
   DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assist/AttendedHost.cs" "${CMAKE_CURRENT_SOURCE_DIR}/assist/YanYiText.cs" VERBATIM)
 add_custom_target(attended_host ALL DEPENDS "${ASSIST_HOST}")
 add_dependencies(attended_host AvcEncoder)

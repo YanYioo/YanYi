@@ -6,7 +6,8 @@ class PreviewPacer {
   int mode = 30;
   double displayHz = 60;
   int level = 2;
-  bool hd = false;
+  bool hd = false, uhd = false;
+  static const _ultra = [(1280, 70), (1920, 78), (3840, 84), (3840, 92)];
   static const _hdBalanced = [(720, 54), (1280, 72), (1920, 84), (1920, 88)];
   static const _hdDetailed = [(960, 64), (1600, 80), (1920, 88), (1920, 92)];
   String preference = 'balanced';
@@ -18,6 +19,7 @@ class PreviewPacer {
   static const _responsive = [(480, 35), (560, 40), (720, 48), (960, 56)];
   static const _detailed = [(640, 52), (800, 64), (1120, 72), (1280, 80)];
   (int, int) get _profile => switch (preference) {
+    'uhd' when uhd => _ultra[level],
     'responsive' => _responsive[level],
     'detailed' => (hd ? _hdDetailed : _detailed)[level],
     _ => (hd ? _hdBalanced : profiles)[level],

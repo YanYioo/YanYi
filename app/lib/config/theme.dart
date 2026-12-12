@@ -16,6 +16,11 @@ ThemeData getTheme(ColorMode colorMode, Color customColor, Brightness brightness
   }
 
   final colorScheme = _determineColorScheme(colorMode, customColor, brightness, dynamicColors);
+  final desktop = checkPlatform(const [TargetPlatform.windows]);
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(8),
+    borderSide: BorderSide(color: colorScheme.outlineVariant),
+  );
 
   final lightInputBorder = OutlineInputBorder(
     borderSide: BorderSide(color: colorScheme.secondaryContainer),
@@ -52,8 +57,38 @@ ThemeData getTheme(ColorMode colorMode, Color customColor, Brightness brightness
   return ThemeData(
     colorScheme: colorScheme,
     useMaterial3: true,
-    // same density on all platforms so desktop matches mobile (defaults to compact on desktop)
-    visualDensity: VisualDensity.standard,
+    visualDensity: desktop ? const VisualDensity(horizontal: -1, vertical: -2) : VisualDensity.standard,
+    materialTapTargetSize: desktop ? MaterialTapTargetSize.shrinkWrap : null,
+    scaffoldBackgroundColor: desktop || colorMode == ColorMode.oled ? colorScheme.surface : null,
+    appBarTheme: desktop
+        ? AppBarTheme(
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            backgroundColor: colorScheme.surface,
+            titleSpacing: 14,
+            titleTextStyle: TextStyle(fontFamily: fontFamily, fontSize: 16, fontWeight: FontWeight.w600, color: colorScheme.onSurface),
+          )
+        : null,
+    listTileTheme: desktop
+        ? ListTileThemeData(
+            minVerticalPadding: 5,
+            minLeadingWidth: 22,
+            horizontalTitleGap: 10,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            titleTextStyle: TextStyle(fontFamily: fontFamily, fontSize: 14, color: colorScheme.onSurface),
+            subtitleTextStyle: TextStyle(fontFamily: fontFamily, fontSize: 12, color: colorScheme.onSurfaceVariant),
+          )
+        : null,
+    cardTheme: desktop
+        ? CardThemeData(
+            elevation: 0,
+            color: colorScheme.surfaceContainerLow,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: .55)),
+            ),
+          )
+        : null,
     navigationBarTheme: colorScheme.brightness == Brightness.dark
         ? NavigationBarThemeData(
             iconTheme: WidgetStateProperty.all(const IconThemeData(color: Colors.white)),
@@ -61,11 +96,12 @@ ThemeData getTheme(ColorMode colorMode, Color customColor, Brightness brightness
         : null,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colorScheme.secondaryContainer,
-      border: colorScheme.brightness == Brightness.light ? lightInputBorder : darkInputBorder,
-      focusedBorder: colorScheme.brightness == Brightness.light ? lightInputBorder : darkInputBorder,
-      enabledBorder: colorScheme.brightness == Brightness.light ? lightInputBorder : darkInputBorder,
-      contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
+      fillColor: desktop ? colorScheme.surfaceContainerHighest.withValues(alpha: .64) : colorScheme.secondaryContainer,
+      isDense: desktop,
+      border: desktop ? border : lightInputBorder,
+      focusedBorder: desktop ? border.copyWith(borderSide: BorderSide(color: colorScheme.primary, width: 1.5)) : darkInputBorder,
+      enabledBorder: desktop ? border : darkInputBorder,
+      contentPadding: EdgeInsets.symmetric(vertical: desktop ? 10 : 0, horizontal: 10),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -116,6 +152,8 @@ Future<void> updateSystemOverlayStyleWithBrightness(Brightness brightness) async
 }
 
 extension ThemeDataExt on ThemeData {
+  bool get isOled => brightness == Brightness.dark && colorScheme.surface == Colors.black;
+
   /// This is the actual [cardColor] being used.
   Color get cardColorWithElevation {
     return ElevationOverlay.applySurfaceTint(cardColor, colorScheme.surfaceTint, 1);
@@ -143,7 +181,7 @@ extension InputDecorationThemeExt on InputDecorationThemeData {
 ColorScheme _determineColorScheme(ColorMode mode, Color customColor, Brightness brightness, DynamicColors? dynamicColors) {
   final defaultColorScheme = ColorScheme.fromSeed(
     seedColor: Colors.teal,
-    brightness: brightness,
+    brightness: mode == ColorMode.oled ? Brightness.dark : brightness,
   );
 
   final colorScheme = switch (mode) {
@@ -179,7 +217,6 @@ ThemeData _getYaruTheme(Brightness brightness) {
   InputDecorationThemeData;
 
   return baseTheme.copyWith(
-    // same density on all platforms so desktop matches mobile (defaults to compact on desktop)
     visualDensity: VisualDensity.standard,
     navigationBarTheme: colorScheme.brightness == Brightness.dark
         ? NavigationBarThemeData(

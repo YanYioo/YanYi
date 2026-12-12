@@ -1,3 +1,4 @@
+import 'package:localsend_app/assist/invitation_sender.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -93,24 +94,77 @@ void main() {
     RustLib.initMock(api: _RustLibApi());
   });
 
+  for (final screen in [true, false]) {
+    for (final control in [true, false]) {
+      test('assist invitation uses acknowledged text, screen=$screen control=$control', () async {
+        final client = _HttpClient();
+        final ref = _invitationContainer(client);
+        addTearDown(ref.disposeContainer);
+        final link = 'yanyi-assist://192.168.0.4:50000/' + 'a' * 64 + '/' + 'b' * 32;
+        final pending = deliverAssistInvitation(
+          ref,
+          _createDevice(fingerprint: 'target'),
+          link,
+          screen: screen,
+          controlRemote: control,
+        );
+        await client.prepareUploadCalled.future;
+        final file = client.payload!.files.values.single;
+        expect(file.preview, '言易远程协助/1 ' + (control ? '' : 'offer-') + (screen ? 'screen' : 'blind') + ' ' + link);
+        expect(file.size, BigInt.from(utf8.encode(file.preview!).length));
+        expect(ref.read(sendProvider), isNotEmpty);
+        client.prepareUploadResponse.complete(const PrepareUploadResult(statusCode: 204));
+        await pending;
+        expect(ref.read(sendProvider), isEmpty);
+      });
+    }
+  }
+  for (final scenario in {409: '对方正在接收', 403: '对方拒绝', 429: '请求过于频繁', 500: '500'}.entries) {
+    test('assist failure reports HTTP status ${scenario.key} and releases local session', () async {
+      final client = _HttpClient();
+      final ref = _invitationContainer(client);
+      addTearDown(ref.disposeContainer);
+      final link = 'yanyi-assist://192.168.0.4:50000/' + 'a' * 64 + '/' + 'b' * 32;
+      final pending = deliverAssistInvitation(ref, _createDevice(fingerprint: 'target'), link, screen: true);
+      final check = expectLater(pending, throwsA(isA<FormatException>().having((e) => e.message, 'reason', contains(scenario.value))));
+      await client.prepareUploadCalled.future;
+      client.prepareUploadResponse.completeError(RsHttpClientError.statusCode(status: scenario.key));
+      await check;
+      expect(ref.read(sendProvider), isEmpty);
+    });
+  }
+
   test('restored offline message sends on discovery and remembers receiver acknowledgement', () async {
     final root = await Directory.systemTemp.createTemp('offline-outbox-test');
     addTearDown(() => root.delete(recursive: true));
     final client = _HttpClient();
-    final ref = RefenaContainer(overrides: [
-      settingsProvider.overrideWithNotifier((ref) => _TestSettingsService(MockPersistenceService())),
-      httpProvider.overrideWithBuilder((_) => _HttpClientCollection(client)),
-      deviceFullInfoProvider.overrideWithBuilder((_) => _createDevice(fingerprint: 'self')),
-      parentIsolateProvider.overrideWithReducer(
-        notifier: (_) => IsolateController(initialState: ParentIsolateState.initial(_SyncState())),
-        reducer: {IsolateDiscoveryReportOutboundAction: null},
-      ),
-    ]);
+    final ref = RefenaContainer(
+      overrides: [
+        settingsProvider.overrideWithNotifier((ref) => _TestSettingsService(MockPersistenceService())),
+        httpProvider.overrideWithBuilder((_) => _HttpClientCollection(client)),
+        deviceFullInfoProvider.overrideWithBuilder((_) => _createDevice(fingerprint: 'self')),
+        parentIsolateProvider.overrideWithReducer(
+          notifier: (_) => IsolateController(initialState: ParentIsolateState.initial(_SyncState())),
+          reducer: {IsolateDiscoveryReportOutboundAction: null},
+        ),
+      ],
+    );
     addTearDown(ref.disposeContainer);
     final original = OfflineOutbox()..ref = ref;
     await original.restore(root);
-    await original.enqueue([const CrossFile(name: 'message.txt', fileType: FileType.text, size: 2,
-      path: null, bytes: [104,105], asset: null, thumbnail: null, lastModified: null, lastAccessed: null)]);
+    await original.enqueue([
+      const CrossFile(
+        name: 'message.txt',
+        fileType: FileType.text,
+        size: 2,
+        path: null,
+        bytes: [104, 105],
+        asset: null,
+        thumbnail: null,
+        lastModified: null,
+        lastAccessed: null,
+      ),
+    ]);
     original.timer?.cancel();
     final restored = OfflineOutbox()..ref = ref;
     await restored.restore(root);
@@ -261,3 +315,15 @@ Device _createDevice({required String fingerprint}) {
     channels: [HttpChannel(host: '192.168.1.2', port: 53317, https: true)],
   );
 }
+
+RefenaContainer _invitationContainer(_HttpClient client) => RefenaContainer(
+  overrides: [
+    settingsProvider.overrideWithNotifier((ref) => _TestSettingsService(MockPersistenceService())),
+    httpProvider.overrideWithBuilder((_) => _HttpClientCollection(client)),
+    deviceFullInfoProvider.overrideWithBuilder((_) => _createDevice(fingerprint: 'self')),
+    parentIsolateProvider.overrideWithReducer(
+      notifier: (_) => IsolateController(initialState: ParentIsolateState.initial(_SyncState())),
+      reducer: {IsolateDiscoveryReportOutboundAction: null},
+    ),
+  ],
+);

@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:localsend_app/assist/desktop_assist.dart';
 import 'package:localsend_app/config/init.dart';
 import 'package:localsend_app/config/init_error.dart';
 import 'package:localsend_app/config/theme.dart';
@@ -11,6 +13,7 @@ import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
 import 'package:localsend_app/util/ui/dynamic_colors.dart';
+import 'package:localsend_app/widget/interface_text_size.dart';
 import 'package:localsend_app/widget/watcher/life_cycle_watcher.dart';
 import 'package:localsend_app/widget/watcher/shortcut_watcher.dart';
 import 'package:localsend_app/widget/watcher/tray_watcher.dart';
@@ -94,9 +97,17 @@ class LocalSendApp extends StatelessWidget {
               theme: getTheme(colorMode, customColor, Brightness.light, dynamicColors),
               darkTheme: getTheme(colorMode, customColor, Brightness.dark, dynamicColors),
               themeMode: colorMode == ColorMode.oled ? ThemeMode.dark : themeMode,
-              builder: (context, child) => WindowBrightnessWatcher(
-                child: IncomingNoticeHost(child: child!, open: (peer) => Routerino.context.push(() => Conversation(peer))),
-              ),
+              builder: (context, child) {
+                onAssistNotice = (peer, item) {
+                  final target = context.read(navigationProvider).key.currentState?.overlay?.context;
+                  if (target != null) unawaited(acceptTrustedAssist(target, peer, item));
+                };
+                final notices = IncomingNoticeHost(child: child!, open: (peer) => Routerino.context.push(() => Conversation(peer)));
+                final window = WindowBrightnessWatcher(
+                  child: checkPlatform(const [TargetPlatform.windows]) ? DesktopAssistHost(child: notices) : notices,
+                );
+                return checkPlatform(const [TargetPlatform.windows, TargetPlatform.android]) ? InterfaceTextSize(child: window) : window;
+              },
               navigatorKey: context.read(navigationProvider).key,
               home: RouterinoHome(
                 builder: () => const HomePage(

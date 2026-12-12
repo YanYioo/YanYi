@@ -11,13 +11,33 @@ import 'service.dart';
 typedef IncomingNotice = ({BrowserPeer peer, String preview, bool canOpen});
 final incomingNotice = ValueNotifier<IncomingNotice?>(null);
 Timer? _dismissTimer;
+BrowserPeer? _trayPeer;
+int _noticeWindow = 0;
+BrowserPeer? takeTrayPeer() {
+  final peer = _trayPeer;
+  _trayPeer = null;
+  if (_noticeWindow != 0) win.PostMessage(_noticeWindow, win.WM_APP + 74, 0, 0);
+  _noticeWindow = 0;
+  incomingNotice.value = null;
+  return peer;
+}
+
+void Function(BrowserPeer, BrowserItem)? onAssistNotice;
 
 void notifyIncoming(BrowserPeer peer, BrowserItem item, {bool canOpen = true}) {
-  final body = item.path == null ? item.name : '[文件] ${item.name}';
+  if (Platform.isWindows && canOpen && item.name.startsWith('言易远程协助/1 ')) onAssistNotice?.call(peer, item);
+  final body = item.path != null
+      ? '[文件] ${item.name}'
+      : item.name.startsWith('言易远程协助/1 ')
+      ? '发来远程协助请求'
+      : item.name;
   final text = body.replaceAll(RegExp(r'\s+'), ' ').trim();
   try {
     final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (Platform.isWindows && !foreground && _windowsNotice(peer.name, text)) return;
+    if (Platform.isWindows) {
+      _trayPeer = canOpen ? peer : null;
+      if (_windowsNotice(peer.name, text) && !foreground) return;
+    }
     if (Platform.isAndroid && !foreground) {
       final cls = jni.JClass.forName('org/localsend/localsend_app/FastTransferApplication');
       final title = peer.name.toJString();
@@ -59,7 +79,10 @@ bool _windowsNotice(String sender, String text) {
         ..szInfoTitle = _limit(sender, 63)
         ..szInfo = _limit(text, 255)
         ..dwInfoFlags = win.NIIF_INFO;
-      return win.Shell_NotifyIcon(win.NIM_MODIFY, info) != 0;
+      final shown = win.Shell_NotifyIcon(win.NIM_MODIFY, info) != 0;
+      _noticeWindow = hwnd;
+      win.PostMessage(hwnd, win.WM_APP + 73, 0, 0);
+      return shown;
     }
     return false;
   });
@@ -98,11 +121,11 @@ class IncomingNoticeHost extends StatelessWidget {
                     leading: const Icon(Icons.chat_bubble_outline),
                     title: Text(notice.peer.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(notice.preview, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    trailing: IconButton(tooltip: '关闭提示', icon: const Icon(Icons.close), onPressed: () => incomingNotice.value = null),
+                    trailing: IconButton(tooltip: '关闭提示', icon: const Icon(Icons.close), onPressed: takeTrayPeer),
                     onTap: !notice.canOpen
                         ? null
                         : () {
-                            incomingNotice.value = null;
+                            takeTrayPeer();
                             open(notice.peer);
                           },
                   ),

@@ -1,40 +1,12 @@
-import 'dart:convert';
+import 'package:localsend_app/assist/invitation_sender.dart';
 import 'package:flutter/material.dart';
-import 'package:localsend_app/model/cross_file.dart';
-import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_isolates/model/device.dart';
-import 'package:localsend_isolates/model/file_type.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 import 'assist_page.dart';
-import 'invitation.dart';
+import 'desktop_assist.dart';
 
-Future<void> sendAssistInvitation(BuildContext context, Device device, String link, {required bool screen, bool controlRemote = true}) async {
-  final mode = '${controlRemote ? "" : "offer-"}${screen ? "screen" : "blind"}';
-  final bytes = utf8.encode('言易远程协助/1 $mode $link');
-  final tag = parseAssistInvite(link).pathSegments.last.substring(0, 8);
-  var delivered = false;
-  await context.ref
-      .notifier(sendProvider)
-      .startSession(
-        target: device,
-        background: true,
-        files: [
-          CrossFile(
-            name: '消息-$tag.txt',
-            fileType: FileType.other,
-            size: bytes.length,
-            bytes: bytes,
-            path: null,
-            asset: null,
-            thumbnail: null,
-            lastModified: null,
-            lastAccessed: null,
-          ),
-        ],
-        onDelivered: () => delivered = true,
-      );
-  if (!delivered) throw const FormatException('协助请求未送达');
-}
+Future<void> sendAssistInvitation(BuildContext context, Device device, String link, {required bool screen, bool controlRemote = true}) =>
+    deliverAssistInvitation(context.ref, device, link, screen: screen, controlRemote: controlRemote);
 
 void routeGroupInput(Iterable<AssistState?> sessions, String msg) {
   for (final s in sessions) {
@@ -48,7 +20,8 @@ void routeGroupInput(Iterable<AssistState?> sessions, String msg) {
 class GroupAssistPage extends StatefulWidget {
   final List<Device> devices;
   final bool screen;
-  const GroupAssistPage({super.key, required this.devices, required this.screen});
+  final DesktopSession? desktop;
+  const GroupAssistPage({super.key, required this.devices, required this.screen, this.desktop});
   @override
   State<GroupAssistPage> createState() => _GroupAssistState();
 }
@@ -115,6 +88,7 @@ class _GroupAssistState extends State<GroupAssistPage> {
               for (var i = 0; i < widget.devices.length; i++)
                 AssistPage(
                   key: keys[i],
+                  desktop: widget.desktop,
                   peerIp: widget.devices[i].ip,
                   peerPort: widget.devices[i].port,
                   shareScreen: widget.screen,

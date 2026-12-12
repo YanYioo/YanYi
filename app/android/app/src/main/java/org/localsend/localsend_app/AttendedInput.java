@@ -43,6 +43,7 @@ public final class AttendedInput extends AccessibilityService {
         AttendedInput s=service;
         if(s!=null) synchronized(s) {if(s.active && s.generation==id)s.frame.set(data);}
     }
+    private AndroidContacts contacts;
     private Button stop;
     private final Runnable watchdog = new Runnable() {
         public void run() {
@@ -59,6 +60,7 @@ public final class AttendedInput extends AccessibilityService {
 
     public static String command(String value) {
         AttendedInput s=service;
+        if (value.equals("open-settings")) return FastTransferApplication.openAssistAccessibility() ? "ok" : "unavailable";
         if (s==null) return "disabled";
         if (value.equals("status")) return s.active ? "active" : s.pendingCapture ? "awaitingConsent" : "ready";
         if (value.equals("end")) {s.active=false;s.ui.post(s::end);return "ok";}
@@ -74,13 +76,40 @@ public final class AttendedInput extends AccessibilityService {
             LegacyProjection.requestFrame();
             return result;
         }
+        if (value.equals("touch-caps")) return Build.VERSION.SDK_INT >= 26 ? "touch-v1" : "legacy";
+        if (Build.VERSION.SDK_INT >= 26 && (value.startsWith("contact ") || value.equals("touch-reset") || value.equals("touch-back"))) {
+            final int session = s.generation;
+            final int[] args = new int[4];
+            if (value.startsWith("contact ")) {
+                String[] parts = value.split(" ");
+                if (parts.length != 5) return "invalid";
+                try {
+                    for (int i=0; i<4; i++) {
+                        args[i] = Integer.parseInt(parts[i+1]);
+                        if (args[i] < 0 || args[i] > 10000) return "invalid";
+                    }
+                } catch (NumberFormatException ignored) { return "invalid"; }
+                if (args[0] > 8 || args[3] > 1) return "invalid";
+            }
+            s.ui.post(() -> {
+                if (!s.active || s.generation != session || s.locked()) return;
+                if (s.contacts == null) s.contacts = new AndroidContacts(s);
+                if (value.equals("touch-reset")) s.contacts.release();
+                else if (value.equals("touch-back")) {
+                    s.contacts.release();
+                    s.performGlobalAction(GLOBAL_ACTION_BACK);
+                } else s.contacts.update(args[0],args[1],args[2],args[3] == 1);
+            });
+            return "ok";
+        }
         if(value.startsWith("gesture ")) {
             String[] words=value.split(" ");
             if(words.length!=5) return "invalid";
             int[] v=new int[4];
             try {for(int i=0;i<4;i++){v[i]=Integer.parseInt(words[i+1]);if(v[i]<0 || v[i]>10000)return "invalid";}}
             catch(NumberFormatException e){return "invalid";}
-            s.ui.post(()->s.gesture(v));return "ok";
+            final int session = s.generation;
+            s.ui.post(()->{if (s.generation == session) s.gesture(v);});return "ok";
         }
         return "invalid";
     }
@@ -109,13 +138,15 @@ public final class AttendedInput extends AccessibilityService {
         try {wm.addView(stop,lp);active=true;ui.post(watchdog);} catch(RuntimeException ex){end();}
     }
     private synchronized void end() {
+        if (contacts != null) {contacts.release(); contacts=null;}
         active=false;screen=false;generation++;pendingCapture=false;frame.set("");
         stopService(new Intent(this,LegacyProjection.class));
         ui.removeCallbacks(watchdog);
         if(stop!=null){try{((WindowManager)getSystemService(WINDOW_SERVICE)).removeView(stop);}catch(RuntimeException ignored){}stop=null;}
     }
     private void gesture(int[] v) {
-        if(!active || locked())return;
+        // A separate wheel swipe would cancel fingers held on the gamepad.
+        if(!active || locked() || (contacts != null && contacts.busy()))return;
         DisplayMetrics d=new DisplayMetrics();
         ((WindowManager)getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(d);
         float x=(d.widthPixels-1)*v[0]/10000f,y=(d.heightPixels-1)*v[1]/10000f;

@@ -65,7 +65,33 @@ internal static class GamepadConnections {
         }
     }
 
-    public static void Show(Form owner, string setup) {
+    static int Maintenance(string host, bool configure) {
+        using (var process = Process.Start(new ProcessStartInfo(host, configure ? "--install-usbip" : "--usbip-status") {
+            WorkingDirectory = Path.GetDirectoryName(host), UseShellExecute = configure,
+            Verb = configure ? "runas" : "", CreateNoWindow = !configure
+        })) {
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+    }
+
+    internal static bool PrepareDriver(string host, IWin32Window owner) {
+        try {
+            int status = Maintenance(host, false);
+            if (status == 2) {
+                status = Maintenance(host, true);
+                if (status == 0) status = Maintenance(host, false);
+            }
+            if (status == 0) return true;
+            MessageBox.Show(owner, status == 3010 ? "虚拟手柄驱动已配置，请重新启动 Windows 后连接。" :
+                "系统未能启用内置虚拟手柄驱动，状态码 " + status, "言易 · 手柄模式");
+        } catch (Win32Exception ex) {
+            MessageBox.Show(owner, ex.NativeErrorCode == 1223 ? "已取消 Windows 驱动授权。" : ex.Message, "言易 · 手柄模式");
+        }
+        return false;
+    }
+
+    public static void Show(Form owner, string host) {
         using (var dialog = new Form()) {
             dialog.Text = "言易 · 连接与驱动";
             dialog.StartPosition = FormStartPosition.CenterParent;
@@ -79,7 +105,7 @@ internal static class GamepadConnections {
             var status = new Label { Width=434, Height=42, Text="正在检测电脑驱动…" };
             var row = new FlowLayoutPanel { AutoSize=true };
             var refresh = new Button { Text="重新检测驱动", AutoSize=true };
-            var install = new Button { Text="安装或修复驱动", AutoSize=true, Enabled=File.Exists(setup) };
+            var install = new Button { Text="启用内置驱动", AutoSize=true, Enabled=File.Exists(host) };
             var done = new Button { Text="返回手柄", AutoSize=true, DialogResult=DialogResult.Cancel };
             Func<Task> checkDriver = async () => {
                 refresh.Enabled = false;
@@ -88,10 +114,11 @@ internal static class GamepadConnections {
                 status.Text = result; refresh.Enabled = true;
             };
             refresh.Click += async (s,e) => await checkDriver();
-            install.Click += (s,e) => {
-                if (MessageBox.Show(dialog,"打开随包的官方安装程序配置虚拟手柄驱动？","言易",MessageBoxButtons.OKCancel) == DialogResult.OK)
-                    try { Process.Start(new ProcessStartInfo(setup) { UseShellExecute=true }); }
-                    catch (Win32Exception ex) { MessageBox.Show(dialog,ex.Message,"言易"); }
+            install.Click += async (s,e) => {
+                install.Enabled = false;
+                PrepareDriver(host,dialog);
+                await checkDriver();
+                if (!dialog.IsDisposed) install.Enabled = true;
             };
             modes.SelectedIndexChanged += (s,e) => {
                 string[] actions = {"查看局域网地址","检测 USB 设备","打开系统蓝牙配对"};

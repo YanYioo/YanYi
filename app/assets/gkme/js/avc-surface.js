@@ -7,7 +7,10 @@ export function bindAvcSurface(viewport, remote, report) {
     let animation = 0;
     function geometry() {
         const canvas = remote.querySelector('canvas');
-        if (!canvas || !active || stopped) return;
+        if (!active || stopped) return;
+        // Keep tracking after a canvas replacement or a transient zero-size view.
+        animation = requestAnimationFrame(geometry);
+        if (!canvas) { previous = ''; return; }
         const v = viewport.getBoundingClientRect(), c = canvas.getBoundingClientRect();
         const turns = Number(canvas.dataset.yanyiTurns || 0);
         const box = [innerWidth, v.left, v.top, v.right, v.bottom,
@@ -18,7 +21,6 @@ export function bindAvcSurface(viewport, remote, report) {
             native.layout(...box);
             previous = signature;
         }
-        animation = requestAnimationFrame(geometry);
     }
     function update(visible, socket) {
         if (stopped) return;
@@ -51,5 +53,5 @@ export function bindAvcSurface(viewport, remote, report) {
         document.documentElement.classList.remove('native-video');
         document.body.classList.remove('native-video');
     }
-    return {update, close, get decoder() { return decoder; }, get active() { return active; }};
+    return {update, close, invalidateLayout() { previous = ''; }, restart() { demand = null; }, get decoder() { return decoder; }, get active() { return active; }};
 }

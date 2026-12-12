@@ -27,7 +27,9 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
     private final Activity owner;
     private final WebView web;
     private final TextureView texture;
-    private final FrameLayout clip;
+    private final FrameLayout clip, page;
+    private boolean imeOverlay;
+    private int keyboardHeight;
     private final HandlerThread thread = new HandlerThread("YanYi AVC");
     private final Handler worker;
     private final ArrayDeque<byte[]> pending = new ArrayDeque<>();
@@ -35,13 +37,16 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
     private volatile boolean failed, closed, paused, visibleFrame;
     private volatile int painted;
     private volatile String decoder = "";
+    private volatile boolean software;
     private MediaCodec codec;
     private int width, height;
     private long lastOutput, configuredAt;
+    private volatile long lastPresented;
     private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
 
     AvcSurface(Activity owner, WebView web, String token, FrameLayout page) {
-        this.owner = owner; this.web = web; this.token = token;
+        this.owner = owner; this.web = web; this.token = token; this.page = page;
+        software = owner.getSharedPreferences("assist-view",0).getBoolean("software",false);
         thread.start(); worker = new Handler(thread.getLooper());
         clip = new FrameLayout(owner);
         texture = new TextureView(owner);
@@ -74,7 +79,9 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
         if (!idr || sps == null || pps == null) return false;
         releaseCodec();
         for (MediaCodecInfo candidate : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
-            if (candidate.isEncoder() || !hardware(candidate)) continue;
+            if (candidate.isEncoder() || (Build.VERSION.SDK_INT >= 29 && candidate.isAlias())) continue;
+            boolean matches = software ? (Build.VERSION.SDK_INT >= 29 ? candidate.isSoftwareOnly() : !hardware(candidate)) : hardware(candidate);
+            if (!matches) continue;
             MediaCodec attempt = null;
             try {
                 MediaCodecInfo.CodecCapabilities caps = candidate.getCapabilitiesForType("video/avc");
@@ -88,13 +95,13 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
                 attempt = MediaCodec.createByCodecName(candidate.getName());
                 attempt.configure(fmt, surface, null, 0); attempt.start();
                 codec = attempt; width = w; height = h; decoder = candidate.getName();
-                configuredAt = lastOutput = SystemClock.elapsedRealtime();
+                configuredAt = lastOutput = lastPresented = SystemClock.elapsedRealtime();
                 return true;
             } catch (Exception e) {
                 if (attempt != null) try { attempt.release(); } catch (RuntimeException ignored) {}
             }
         }
-        throw new IllegalStateException("No hardware AVC decoder accepted this format");
+        throw new IllegalStateException("No selected AVC decoder accepted this format");
     }
     private static ByteBuffer codecParameter(byte[] packet,int nal,int end) {
         if (end-nal > 65536) throw new IllegalArgumentException("Invalid parameter set");
@@ -127,7 +134,10 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
                     int h = ((packet[6]&255)<<8) | (packet[7]&255);
                     int offset = 9 + (packet[8]&255);
                     if (codec == null || width != w || height != h) {
-                        if (!configure(packet,offset,w,h)) throw new IllegalArgumentException("Missing IDR");
+                        if (!configure(packet,offset,w,h)) {
+                            synchronized (pending) { if (pending.peek() == packet) pending.remove(); }
+                            worker.post(pump); return;
+                        }
                     }
                     int i = codec.dequeueInputBuffer(0);
                     if (i >= 0) {
@@ -148,7 +158,7 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
                     }
                     if (latest >= 0) { codec.releaseOutputBuffer(latest,true); lastOutput = SystemClock.elapsedRealtime(); }
                     if (packet != null && (SystemClock.elapsedRealtime()-lastOutput > 1800 ||
-                            (!visibleFrame && SystemClock.elapsedRealtime()-configuredAt > 3000))) throw new IllegalStateException("Decoder stalled");
+                            (SystemClock.elapsedRealtime()-Math.max(configuredAt,lastPresented) > 3000))) throw new IllegalStateException("Decoder stalled");
                     worker.removeCallbacks(this); worker.postDelayed(this,5);
                 }
             } catch (RuntimeException ex) {
@@ -182,6 +192,80 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
         paused = value;
         if (value) stop();
     }
+    @JavascriptInterface public void targetRate(int fps) {
+        if (closed || !(fps == 0 || fps == 30 || fps == 60 || fps == 120)) return;
+        owner.runOnUiThread(() -> {
+            if (closed) return;
+            android.view.Display display = owner.getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode currentMode = display.getMode(), best = null;
+            for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() != currentMode.getPhysicalWidth() || mode.getPhysicalHeight() != currentMode.getPhysicalHeight()) continue;
+                float hz = mode.getRefreshRate();
+                if (best == null || (fps == 0 ? hz > best.getRefreshRate() :
+                    Math.abs(hz-fps) < Math.abs(best.getRefreshRate()-fps))) best = mode;
+            }
+            if (best != null) {
+                android.view.WindowManager.LayoutParams p = owner.getWindow().getAttributes();
+                p.preferredDisplayModeId = best.getModeId(); owner.getWindow().setAttributes(p);
+            }
+        });
+    }
+    @JavascriptInterface public String decoderMode() { return software ? "software" : "hardware"; }
+    @JavascriptInterface public void selectDecoder(String mode) {
+        if (closed || !("software".equals(mode) || "hardware".equals(mode))) return;
+        software = "software".equals(mode);
+        owner.getSharedPreferences("assist-view",0).edit().putBoolean("software",software).apply();
+        failed=false; stop();
+    }
+    // Keep WebView and the decoder surface at the original size during remote input.
+    // Web content positions the input strip and image using the same CSS coordinates.
+    void imeInsets(int bottom) {
+        if (closed || bottom == keyboardHeight) return;
+        keyboardHeight = bottom;
+        if (imeOverlay) {
+            publishImeHeight();
+            if (bottom == 0) finishImeOverlay();
+        } else if (Build.VERSION.SDK_INT >= 30) {
+            page.setPadding(0, 0, 0, bottom);
+        }
+    }
+    private void publishImeHeight() {
+        float fraction = (float) keyboardHeight / Math.max(1, page.getHeight());
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('yanyi-ime', {detail:" + fraction + "}))", null);
+    }
+    private void finishImeOverlay() {
+        imeOverlay = false;
+        page.setPadding(0, 0, 0, 0);
+        owner.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        web.scrollTo(0, 0);
+        web.postOnAnimation(() -> {
+            if (closed || imeOverlay) return;
+            web.scrollTo(0, 0);
+            page.requestApplyInsets();
+        });
+    }
+    @JavascriptInterface public void showKeyboard() {
+        owner.runOnUiThread(() -> {
+            if (closed || !web.hasWindowFocus()) return;
+            imeOverlay = true;
+            owner.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+            page.setPadding(0, 0, 0, 0);
+            web.requestFocus();
+            if (keyboardHeight > 0) publishImeHeight();
+            web.post(() -> {
+                if (closed || !imeOverlay) return;
+                owner.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(web,0);
+            });
+        });
+    }
+    @JavascriptInterface public void hideKeyboard() {
+        owner.runOnUiThread(() -> {
+            if (closed || !imeOverlay) return;
+            owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .hideSoftInputFromWindow(web.getWindowToken(),0);
+            if (keyboardHeight == 0) finishImeOverlay();
+        });
+    }
     @JavascriptInterface public String status() {
         if (closed || failed) return "failed";
         if (paused || surface==null) return "waiting";
@@ -211,7 +295,10 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
     }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture st,int w,int h) { surface=new Surface(st); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st,int w,int h) {}
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { if (!decoder.isEmpty()) { visibleFrame=true; painted++; } }
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { if (!decoder.isEmpty()) {
+            lastPresented = SystemClock.elapsedRealtime();
+            visibleFrame=true; painted++;
+        } }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
         final Surface old = surface; surface=null; stop();
         worker.post(() -> { if(old!=null)old.release(); st.release(); });

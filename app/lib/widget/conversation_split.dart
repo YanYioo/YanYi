@@ -11,9 +11,7 @@ class ConversationSplit extends StatefulWidget {
 }
 
 class _ConversationSplitState extends State<ConversationSplit> {
-  // At 884 logical pixels, the navigation rail occupies 54 and the
-  // device column takes 242 before the eight-pixel resize handle.
-  static const defaultFraction = 242 / (884 - 54);
+  static const defaultFraction = 242 / (884 - 58);
   late double fraction = widget.preferences?.getConversationSplitFraction() ?? defaultFraction;
   double dragOrigin = 0;
   void saveFraction() {
@@ -25,17 +23,20 @@ class _ConversationSplitState extends State<ConversationSplit> {
     builder: (context, c) {
       final maxWidth = (c.maxWidth - 310).clamp(210.0, 420.0);
       final width = (c.maxWidth * fraction).clamp(210.0, maxWidth);
-      final scale = (width / 300).clamp(.70, 1.0);
+      final desktop = Theme.of(context).platform == TargetPlatform.windows;
+      final scale = desktop ? 1.0 : (width / 300).clamp(.70, 1.0);
       void resize(double delta) => setState(() => fraction = (width + delta).clamp(210.0, maxWidth) / c.maxWidth);
       return Row(
         children: [
           SizedBox(
             width: width,
-            child: FittedBox(
-              alignment: Alignment.topLeft,
-              fit: BoxFit.fill,
-              child: SizedBox(width: width / scale, height: c.maxHeight / scale, child: widget.devices),
-            ),
+            child: desktop
+                ? ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerLow, child: widget.devices)
+                : FittedBox(
+                    alignment: Alignment.topLeft,
+                    fit: BoxFit.fill,
+                    child: SizedBox(width: width / scale, height: c.maxHeight / scale, child: widget.devices),
+                  ),
           ),
           Semantics(
             label: '联系人栏宽度',

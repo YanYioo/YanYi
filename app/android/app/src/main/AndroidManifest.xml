@@ -38,6 +38,14 @@
         android:requestLegacyExternalStorage="true"
     >
 
+        <provider
+            android:name=".ChatShareProvider"
+            android:authorities="${applicationId}.chatshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/chat_share_paths" />
+        </provider>
+
         <!-- localsend: prevent multiple instances by android:launchMode="singleTask" -->
         <activity
             android:name=".MainActivity"

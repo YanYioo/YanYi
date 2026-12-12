@@ -13,7 +13,7 @@ import {
 } from "./controls.js";
 import { drawIcon } from "./icons.js";
 import { t, keypadDefaultTexts, localizeKeypadText } from "./i18n.js";
-import { viewportToLocal } from "./orientation.js";
+import { viewportToLocal, elementLocalRect } from "./orientation.js";
 import {
   GYRO_ACTIVATE_MODE, GYRO_MODES, GYRO_ORIENTATION,
 } from "./gyro.js";
@@ -433,6 +433,10 @@ export class GamepadLayout {
     // the page is force-rotated to landscape (see js/orientation.js).
     const cssW = Math.max(1, this.canvas.offsetWidth);
     const cssH = Math.max(1, this.canvas.offsetHeight);
+    if (this.cssW !== cssW || this.cssH !== cssH) {
+      this.cancelContacts();
+      if (this.editMode) this._resetEditGestures();
+    }
     this._dpr = Math.max(1, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(cssW * this._dpr);
     this.canvas.height = Math.round(cssH * this._dpr);
@@ -449,15 +453,24 @@ export class GamepadLayout {
       this.cols = nextCols;
     }
 
-    const cell = cssW / Math.max(1, this.cols);
-    const rows = cssH / cell;
-    this._layout = {
-      cell,
-      rows,
-      cols: this.cols,
-      originX: 0,
-      originY: 0,
-    };
+    // A saved preset uses the same grid in split view, fullscreen and the editor.
+    // Fit both axes without rewriting the user's saved button positions.
+    let cols = this.cols, rows = 1;
+    for (const b of this.buttons) {
+      if (!b.visible) continue;
+      const [width, height] = onScreenGridSize(b);
+      cols = Math.max(cols, b.x + width);
+      rows = Math.max(rows, b.y + height);
+      if (b.followAreaEnabled) {
+        cols = Math.max(cols, b.followAreaX + b.followAreaW);
+        rows = Math.max(rows, b.followAreaY + b.followAreaH);
+      }
+    }
+    const embedded = window.parent !== window;
+    const cell = Math.min(cssW / cols, cssH / rows);
+    const originX = Math.max(0, (cssW - cols * cell) / 2);
+    const originY = embedded && !this.editMode ? Math.max(0, (cssH - rows * cell) / 2) : 0;
+    this._layout = {cell, rows: (cssH - originY) / cell, cols: this.cols, originX, originY};
     // Resizing the canvas bitmap clears it, so paint right away instead of
     // waiting for the next frame (which would flash the bare background).
     this._dirty = true;
@@ -772,7 +785,9 @@ export class GamepadLayout {
   // ── edit-mode lifecycle ──
   enterEditMode() {
     this._snapshot = this.serialize();
+    this.cancelContacts();
     this.editMode = true;
+    this.resize();
     this.recordMode = false;
     this.selectedId = null;
     this._adjustingFollowArea = false;
@@ -790,6 +805,7 @@ export class GamepadLayout {
 
   exitEditMode() {
     this.editMode = false;
+    this.resize();
     this.selectedId = null;
     this._adjustingFollowArea = false;
     this._resetEditGestures();
@@ -1027,8 +1043,8 @@ export class GamepadLayout {
     ctx.lineWidth = 1;
     for (let x = 0; x <= this.cols; x++) {
       ctx.beginPath();
-      ctx.moveTo(x * cell, 0);
-      ctx.lineTo(x * cell, this.cssH);
+      ctx.moveTo(this._layout.originX + x * cell, 0);
+      ctx.lineTo(this._layout.originX + x * cell, this.cssH);
       ctx.stroke();
     }
     for (let y = 0; y * cell <= this.cssH; y++) {
@@ -1069,8 +1085,8 @@ export class GamepadLayout {
         continue;
       }
       if (!(width > 0)) continue;
-      const l = b.followAreaX * cell;
-      const t = b.followAreaY * cell;
+      const l = this._layout.originX + b.followAreaX * cell;
+      const t = this._layout.originY + b.followAreaY * cell;
       const w = b.followAreaW * cell;
       const h = b.followAreaH * cell;
       const op = (b.followAreaOpacity == null ? 100 : b.followAreaOpacity) / 100;
@@ -1928,8 +1944,8 @@ export class GamepadLayout {
   _followAreaRectPx(b) {
     const { cell } = this._layout;
     return {
-      x: b.followAreaX * cell,
-      y: b.followAreaY * cell,
+      x: this._layout.originX + b.followAreaX * cell,
+      y: this._layout.originY + b.followAreaY * cell,
       w: b.followAreaW * cell,
       h: b.followAreaH * cell,
     };
@@ -2063,6 +2079,10 @@ export class GamepadLayout {
         found = b; // last drawn = topmost
       }
     }
+    if (!found && settings && window.parent !== window) {
+      const r = this.gridRect(settings);
+      if (Math.abs(px - r.x - r.w/2) < 17 && Math.abs(py - r.y - r.h/2) < 17) return settings;
+    }
     return found;
   }
 
@@ -2139,9 +2159,17 @@ export class GamepadLayout {
     try { this.canvas.setPointerCapture(e.pointerId); } catch {}
   }
 
+  cancelContacts() {
+    for (const pointerId of [...this._pointers.keys()]) this._onUp({pointerId, type: "pointercancel"});
+  }
+
   _pos(e) {
     const { x, y } = viewportToLocal(e.clientX, e.clientY);
-    return { px: x, py: y };
+    const box = elementLocalRect(this.canvas);
+    return {
+      px: (x - box.left) * this.cssW / Math.max(1, box.width),
+      py: (y - box.top) * this.cssH / Math.max(1, box.height),
+    };
   }
 
   _onDown(e) {
@@ -2153,7 +2181,8 @@ export class GamepadLayout {
     }
 
     // Follow-area trigger (joystick / dpadPad 矩形区域内跟随) takes priority.
-    const followB = this._hitFollowArea(px, py);
+    const gear = this.buttons.find(b => b.isSettings && b.visible);
+    const followB = gear && this._pointInControl(gear, px, py) ? null : this._hitFollowArea(px, py);
     if (followB) {
       this._capturePointer(e);
       if (followB.isJoystick) {
@@ -2201,6 +2230,11 @@ export class GamepadLayout {
     if (b.isDpadPad) {
       this._pointers.set(e.pointerId, { id: b.id, kind: "dpad", b });
       this._updateDpad(e.pointerId, px, py);
+      return;
+    }
+    // The Windows assist channel accepts relative mouse movement, not raw contacts.
+    if ((b.isTouchpad || b.isMousepad) && this.cb.useRemoteMouse?.()) {
+      this._mpDown(b, e, px, py);
       return;
     }
     if (b.isMousepad) {
@@ -2296,7 +2330,7 @@ export class GamepadLayout {
     else if (info.kind === "keypad") this._updateKeypad(e.pointerId, px, py);
     else if (info.kind === "trigger") this._updateTrigger(e.pointerId, px, py, e);
     else if (info.kind === "mousepad") {
-      if (info.b.precisionTouchpad) {
+      if (info.precision) {
         info.px = px;
         info.py = py;
         this._precisionSend(info.b);
@@ -2329,7 +2363,7 @@ export class GamepadLayout {
     }
 
     if (info.kind === "mousepad") {
-      if (info.b.precisionTouchpad) {
+      if (info.precision) {
         if (this._mpPointerCount(info.b) === 0) {
           // Last contact lifted: send the explicit empty state immediately so
           // the host never holds a press because the lift missed a tick.
@@ -2405,7 +2439,7 @@ export class GamepadLayout {
         info.b._doubleClick = false;
       }
     } else if (info.kind === "button") {
-      this._releaseControl(info.b);
+      if (![...this._pointers.values()].some(p => p.kind === "button" && p.b === info.b)) this._releaseControl(info.b);
     }
     // Stick / dpad / keypad releases change the visual state without a redraw
     // of their own (the joystick lid returns to centre, the hat clears, ...).
@@ -3000,7 +3034,7 @@ export class GamepadLayout {
     if (!b._precisionNextId) b._precisionNextId = 0;
     this._pointers.set(e.pointerId, {
       id: b.id,
-      kind: "mousepad",
+      precision: true, kind: "mousepad",
       b,
       px,
       py,
@@ -3142,6 +3176,7 @@ export class GamepadLayout {
 
   _mpSwipeActionFor(b, count) {
     const g = b._mpGesture;
+    if (count === 1 && g?.holdDrag) return "LEFT_DRAG";
     if (count === 1) return g && g.doubleTapArmed ? b.doubleTapDragAction : b.oneFingerSwipeAction;
     if (count === 2) return b.twoFingerSwipeAction;
     if (count === 3) return b.threeFingerSwipeAction;
@@ -3248,7 +3283,8 @@ export class GamepadLayout {
       // the two-finger gesture starts from a clean unit boundary.
       this.cb.onMouseExtraPointer && this.cb.onMouseExtraPointer(b);
       // A second finger cancels the double-tap-drag hold.
-      if (g.doubleTapArmed) {
+      if (g.doubleTapArmed || g.holdDrag) {
+        g.holdDrag = false;
         this._mpReleaseAll(b);
         g.doubleTapArmed = false;
         this.controlActive.set(b.id, false);
@@ -3295,7 +3331,11 @@ export class GamepadLayout {
     const vx = sumVx / count;
     const vy = sumVy / count;
     g.travel += Math.abs(dx) + Math.abs(dy);
-    if (!g.moved && g.travel > b.mouseMoveSlop) g.moved = true;
+    if (!g.moved && g.travel > b.mouseMoveSlop) {
+      g.holdDrag = g.maxPointers === 1 && !g.doubleTapArmed && b.oneFingerSwipeAction === "MOVE_CURSOR" &&
+        e.timeStamp - info.downTime >= 500;
+      g.moved = true;
+    }
     if (g.moved) {
       const speed = Math.hypot(vx, vy);
       const action = this._mpSwipeActionFor(b, count);
@@ -3478,15 +3518,22 @@ export class GamepadLayout {
     }
 
     const b = this._edit.b;
+    const rows = this.useGrid ? Math.floor(this._layout.rows + 1e-6) : this._layout.rows;
     if (this._edit.mode === "move") {
       if (this._edit.group) {
         // 多选批量拖拽：以主控件位移为准，整组保持相对位置。
+        let groupX = dgx, groupY = dgy;
         for (const [id, start] of this._edit.group) {
           const target = this.getButton(id);
           if (!target) continue;
-          const [vw] = onScreenGridSize(target);
-          const nx = Math.max(0, Math.min(this.cols - vw, start.x + dgx));
-          const ny = Math.max(0, start.y + dgy);
+          const [vw, vh] = onScreenGridSize(target);
+          groupX = Math.max(-start.x, Math.min(this.cols - vw - start.x, groupX));
+          groupY = Math.max(-start.y, Math.min(rows - vh - start.y, groupY));
+        }
+        for (const [id, start] of this._edit.group) {
+          const target = this.getButton(id);
+          if (!target) continue;
+          const nx = start.x + groupX, ny = start.y + groupY;
           const dx = nx - target.x;
           const dy = ny - target.y;
           target.x = nx;
@@ -3499,27 +3546,27 @@ export class GamepadLayout {
       } else {
         const nx = this._edit.start.x + dgx;
         const ny = this._edit.start.y + dgy;
-        const [vw] = onScreenGridSize(b);
+        const [vw,vh] = onScreenGridSize(b);
         const prevX = b.x;
         const prevY = b.y;
         b.x = Math.max(0, Math.min(this.cols - vw, nx));
-        b.y = Math.max(0, ny);
+        b.y = Math.max(0, Math.min(rows - vh, ny));
         if (b.isTouchpad && b.followAreaEnabled) {
           b.followAreaX = Math.max(0, b.followAreaX + (b.x - prevX));
           b.followAreaY = Math.max(0, b.followAreaY + (b.y - prevY));
         }
       }
     } else if (this._edit.mode === "fareamove") {
-      b.followAreaX = Math.max(0, this._edit.start.x + dgx);
-      b.followAreaY = Math.max(0, this._edit.start.y + dgy);
+      b.followAreaX = Math.max(0, Math.min(this.cols - b.followAreaW, this._edit.start.x + dgx));
+      b.followAreaY = Math.max(0, Math.min(rows - b.followAreaH, this._edit.start.y + dgy));
     } else if (this._edit.mode === "farearesize") {
-      b.followAreaW = Math.max(3, this._edit.start.w + dgx);
-      b.followAreaH = Math.max(3, this._edit.start.h + dgy);
+      b.followAreaW = Math.min(this.cols - b.followAreaX, Math.max(3, this._edit.start.w + dgx));
+      b.followAreaH = Math.min(rows - b.followAreaY, Math.max(3, this._edit.start.h + dgy));
     } else {
       // Resize handles track the visual box, which is swapped for 90/270°.
       const swapped = !b.lockAspect && (b.rotation === 90 || b.rotation === 270);
       if (b.lockAspect) {
-        const size = Math.max(3, this._edit.start.w + dgx);
+        const size = Math.min(this.cols-b.x, rows-b.y, Math.max(3, this._edit.start.w + dgx));
         b.w = size;
         b.h = size;
       } else if (swapped) {
@@ -3530,6 +3577,8 @@ export class GamepadLayout {
         b.w = Math.max(3, this._edit.start.w + dgx);
         b.h = Math.max(3, this._edit.start.h + dgy);
       }
+      b.w = Math.min(b.w, swapped ? rows-b.y : this.cols-b.x);
+      b.h = Math.min(b.h, swapped ? this.cols-b.x : rows-b.y);
     }
     this.cb.onEditChanged && this.cb.onEditChanged();
     this.render();
@@ -3590,6 +3639,11 @@ export class GamepadLayout {
     if (this._edit && this._edit.pointerId === e.pointerId) {
       const edit = this._edit;
       this._edit = null;
+      // Paint moved controls last so their visible face and hit target agree.
+      if (!cancel && edit.moved && edit.mode === "move") {
+        const moved = b => edit.group ? edit.group.has(b.id) : b === edit.b;
+        this.buttons = this.buttons.filter(b => !moved(b)).concat(this.buttons.filter(moved));
+      }
       this._animateGridTo(0);
       if (edit.group) {
         if (edit.moved) {
@@ -3752,7 +3806,7 @@ export class GamepadLayout {
       if (!b) continue;
       const swapped = !b.lockAspect &&
         ((b.rotation || 0) % 180 === 90);
-      const startVisualLeft = target.startX * cell;
+      const startVisualLeft = target.startX * cell + this._layout.originX;
       const startVisualTop = target.startY * cell;
       const startVisualW = (swapped ? target.startH : target.startW) * cell;
       const startVisualH = (swapped ? target.startW : target.startH) * cell;
@@ -3769,23 +3823,19 @@ export class GamepadLayout {
       const newVisualW = startVisualW * scaleX;
       const newVisualH = startVisualH * scaleY;
 
-      let newX = this._snap(newVisualLeft / cell);
+      let newX = this._snap((newVisualLeft - this._layout.originX) / cell);
       let newY = this._snap(newVisualTop / cell);
       newX = Math.max(0, Math.min(this.cols - 1, newX));
       newY = Math.max(0, newY);
       let newW = Math.max(1, swapped ? this._snap(newVisualH / cell) : this._snap(newVisualW / cell));
       let newH = Math.max(1, swapped ? this._snap(newVisualW / cell) : this._snap(newVisualH / cell));
 
-      if (b.isSettings) {
-        newW = Math.min(newW, Math.max(1, this.cols - newX));
-        const rows = Math.floor(this._layout.rows || (newY + newH));
-        newH = Math.min(newH, Math.max(1, rows - newY));
-        if (b.lockAspect) {
-          const side = Math.min(newW, newH);
-          newW = side;
-          newH = side;
-        }
-      }
+      const rows = Math.max(1, Math.floor(this._layout.rows + 1e-6));
+      newW = Math.min(newW, swapped ? rows : this.cols);
+      newH = Math.min(newH, swapped ? this.cols : rows);
+      if (b.lockAspect) newW = newH = Math.min(newW, newH);
+      newX = Math.min(newX, this.cols - (swapped ? newH : newW));
+      newY = Math.min(newY, rows - (swapped ? newW : newH));
 
       if (newX !== b.x || newY !== b.y) {
         const dx = newX - b.x;

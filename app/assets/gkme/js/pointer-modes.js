@@ -3,7 +3,8 @@
 export function bindPointerModes(change) {
     const buttons = [...document.querySelectorAll('#left-controls [data-mode]')];
     const held = new Map();
-    const policies = new Map();
+    const policies = new Map(), presses = new Map();
+    let latched = false;
     let selected = 'direct', effective = 'direct', enabled = false;
 
     function render() {
@@ -16,13 +17,19 @@ export function bindPointerModes(change) {
         }
         for (const button of buttons) {
             button.setAttribute('aria-pressed', String(button.dataset.mode === effective));
+            button.classList.toggle('locked', latched && selected === effective && button.dataset.mode === selected);
             button.disabled = !enabled;
         }
     }
     function release(id) {
         if (held.delete(id)) render();
     }
-    function clearHolds() { held.clear(); render(); }
+    function clearHolds() {
+        for (const press of presses.values()) clearTimeout(press.timer);
+        presses.clear();
+        held.clear();
+        render();
+    }
     for (const button of buttons) {
         const mode = button.dataset.mode;
         const select = document.getElementById('behavior-' + mode);
@@ -35,19 +42,62 @@ export function bindPointerModes(change) {
         select.onchange = () => {
             policies.set(mode, select.value);
             try { localStorage.setItem(storage, select.value); } catch {}
-            if (selected === mode) selected = 'direct';
+            if (selected === mode) { selected = 'direct'; latched = false; }
             clearHolds();
         };
-        const hold = () => policies.get(mode) === 'hold';
+        const trigger = document.getElementById('trigger-' + mode);
+        if (trigger) {
+            const key = 'yanyi.trigger.' + mode;
+            try {
+                const saved = localStorage.getItem(key);
+                if (['both','tap','long'].includes(saved)) trigger.value = saved;
+            } catch {}
+            select.disabled = trigger.value === 'long';
+            trigger.onchange = () => {
+                try { localStorage.setItem(key,trigger.value); } catch {}
+                select.disabled = trigger.value === 'long';
+                if (selected === mode) { selected = 'direct'; latched = false; }
+                clearHolds();
+            };
+        }
+        const hold = () => policies.get(mode) === 'hold' && trigger?.value !== 'long';
+        let suppressClick = false;
         button.onpointerdown = e => {
-            if (!enabled || !hold() || e.button !== 0) return;
-            e.preventDefault();
+            if (!enabled || e.button !== 0) return;
+            suppressClick = false;
+            const canLock = trigger && trigger.value !== 'tap';
+            if (!trigger && !hold()) return;
             button.setPointerCapture(e.pointerId);
-            held.set(e.pointerId, mode);
-            render();
+            const press = {x:e.clientX, y:e.clientY};
+            presses.set(e.pointerId,press);
+            if (hold()) {
+                e.preventDefault();
+                held.set(e.pointerId, mode);
+                render();
+            }
+            if (trigger && !canLock) press.timer = setTimeout(() => { suppressClick = true; },1000);
+            if (canLock) press.timer = setTimeout(() => {
+                if (!enabled || presses.get(e.pointerId) !== press) return;
+                held.delete(e.pointerId);
+                suppressClick = true;
+                latched = !(selected === mode && latched);
+                selected = latched ? mode : 'direct';
+                render();
+            }, 1000);
+        };
+        button.onpointermove = e => {
+            const press = presses.get(e.pointerId);
+            if (press && Math.hypot(press.x-e.clientX,press.y-e.clientY)>14) {
+                clearTimeout(press.timer);
+                suppressClick = true;
+            }
         };
         for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-            button.addEventListener(name, e => release(e.pointerId));
+            button.addEventListener(name, e => {
+                clearTimeout(presses.get(e.pointerId)?.timer);
+                presses.delete(e.pointerId);
+                release(e.pointerId);
+            });
         }
         const keyId = 'key-' + mode;
         button.onkeydown = e => {
@@ -59,8 +109,10 @@ export function bindPointerModes(change) {
             if (['Enter', ' '].includes(e.key) && hold()) { e.preventDefault(); release(keyId); }
         };
         button.onblur = () => release(keyId);
-        button.onclick = () => {
-            if (!enabled || hold()) return;
+        button.onclick = event => {
+            if (event.detail && suppressClick) { suppressClick = false; return; }
+            if (!enabled || (event.detail && trigger?.value === 'long') || (hold() && !(latched && selected === mode))) return;
+            latched = false;
             selected = selected === mode ? 'direct' : mode;
             render();
         };
@@ -72,7 +124,7 @@ export function bindPointerModes(change) {
         enable(value) {
             if (value === enabled) return;
             enabled = value;
-            if (!enabled) { held.clear(); selected = 'direct'; }
+            if (!enabled) { selected = 'direct'; latched = false; clearHolds(); }
             render();
         },
         closeMouse() {
@@ -81,7 +133,7 @@ export function bindPointerModes(change) {
             render();
         },
         afterRightClick() {
-            if (selected === 'right' && policies.get('right') === 'once') {
+            if (!latched && selected === 'right' && policies.get('right') === 'once') {
                 selected = 'direct';
                 render();
             }

@@ -83,6 +83,7 @@ class MainActivity : FlutterActivity() {
             CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "shareChatMessage" -> ChatShare.send(this, call, result)
                 "openGamepad2" -> {
                     startActivity(Intent().setClassName(this, "com.zyz4.gkme.MainActivity"))
                     result.success(null)

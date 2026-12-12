@@ -77,6 +77,10 @@ class SettingsTabController extends ReduxNotifier<SettingsTabVm> {
       showInContextMenu: false,
       softwareRendering: false,
       onChangeTheme: (context, theme) async {
+        // OLED always renders dark. Let an explicit light/system selection take effect.
+        if (theme != ThemeMode.dark && _settingsService.state.colorMode == ColorMode.oled) {
+          await _settingsService.setColorMode(ColorMode.localsend);
+        }
         await _settingsService.setTheme(theme);
         await sleepAsync(500); // workaround: brightness takes some time to be updated
         if (context.mounted) {

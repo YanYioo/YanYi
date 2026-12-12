@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:jni/jni.dart' as jni;
 import 'rfb_bridge.dart';
 
@@ -15,6 +14,12 @@ class GkmeEditor {
   Process? _window;
   bool _closed = false;
   bool _nativeInput = false;
+  bool _touchInput = false;
+  void enableTouchInput() {
+    _touchInput = true;
+    _input?.add('touch-v1');
+  }
+
   RfbBridge? _viewer;
   bool get viewerConnected => _input?.readyState == WebSocket.open;
   bool get isOpen => !_closed && _server != null;
@@ -39,10 +44,11 @@ class GkmeEditor {
   }
 
   void disconnect(String reason) {
+    if (_closed) return;
     stopVideo();
     _disconnected = reason;
     _viewer?.close();
-    _input?.add('assist-ended $reason');
+    if (viewerConnected) _input?.add('assist-ended $reason');
   }
 
   void enableNativeInput() {
@@ -55,18 +61,21 @@ class GkmeEditor {
     Uint8List? Function() frame,
     bool nativeInput, {
     required bool live,
+    bool touchInput = false,
     Map<String, Object>? presentation,
     void Function(int)? previewMode,
     void Function(String)? previewPreference,
     Map<String, Object?> Function()? previewStats,
     void Function(bool)? previewVisibility,
     int Function()? frameRevision,
+    void Function()? videoRetry,
     void Function(bool)? videoDemand,
     void Function()? videoError,
     (int, int)? Function()? videoSize,
     String? windowsExecutable,
   }) async {
     _nativeInput = nativeInput;
+    _touchInput = touchInput;
     final random = Random.secure();
     final token = base64UrlEncode(List.generate(24, (_) => random.nextInt(256)));
     if (live && presentation?['screen'] == true && Platform.isAndroid) {
@@ -123,6 +132,7 @@ class GkmeEditor {
               frame: frame,
               revision: frameRevision ?? () => 0,
               nativeInput: () => _nativeInput,
+              touchInput: () => _touchInput,
               send: send,
               frameNotifications: true,
               videoSize: videoSize,
@@ -135,14 +145,25 @@ class GkmeEditor {
               await ws.close();
               return;
             }
+            if (_touchInput && _input != null) send('touch-reset');
             _input?.close();
             _input = ws;
             ws.add(live ? 'assist-live' : 'assist-edit');
             if (_disconnected != null) ws.add('assist-ended $_disconnected');
             if (_nativeInput) ws.add('windows-input');
+            if (_touchInput) ws.add('touch-v1');
             ws.listen(
               (msg) {
-                if (_closed || _disconnected != null || !identical(ws, _input) || msg is! String || (msg.length > 48 && !(msg.startsWith('text ') && msg.length <= 2740))) return;
+                if (_closed ||
+                    _disconnected != null ||
+                    !identical(ws, _input) ||
+                    msg is! String ||
+                    (msg.length > 48 && !(msg.startsWith('text ') && msg.length <= 2740)))
+                  return;
+                if (_codec != null && msg == 'avc-retry') {
+                  videoRetry?.call();
+                  return;
+                }
                 if (_codec != null && msg == 'avc-error') {
                   videoError?.call();
                   return;
@@ -151,17 +172,21 @@ class GkmeEditor {
                   videoDemand?.call(msg.endsWith('1'));
                   return;
                 }
-                if (live && const {'quality responsive', 'quality balanced', 'quality detailed'}.contains(msg)) {
+                if (live && const {'quality responsive', 'quality balanced', 'quality detailed', 'quality uhd'}.contains(msg)) {
                   previewPreference?.call(msg.substring(8));
                   return;
                 }
                 if (live && msg.startsWith('preview-mode ')) {
                   final value = int.tryParse(msg.substring(13));
-                  if ([0, 30, 60].contains(value)) previewMode?.call(value!);
+                  if ([0, 30, 60, 120].contains(value)) previewMode?.call(value!);
                   return;
                 }
                 if (live && (msg == 'preview-visible 0' || msg == 'preview-visible 1')) {
                   previewVisibility?.call(msg.endsWith('1'));
+                  return;
+                }
+                if (live && _touchInput && validTouchInput(msg)) {
+                  send(msg);
                   return;
                 }
                 if (_nativeInput && validNativeInput(msg)) {
@@ -182,6 +207,7 @@ class GkmeEditor {
                   previewVisibility?.call(true);
                 }
                 if (_nativeInput && identical(ws, _input)) send('release-input');
+                if (_touchInput && identical(ws, _input)) send('touch-reset');
               },
             );
             return;
@@ -253,11 +279,6 @@ class GkmeEditor {
       final result = await window.exitCode;
       if (!_closed) {
         close();
-        if (Platform.isWindows && windowsExecutable == null) {
-          if (await windowManager.isMinimized()) await windowManager.restore();
-          await windowManager.show();
-          await windowManager.focus();
-        }
         if (result != 0) throw StateError('WebView2');
       }
     }

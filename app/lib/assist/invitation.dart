@@ -43,3 +43,29 @@ HttpClient assistClient(Uri invitation) {
       host == invitation.host && port == invitation.port && sha256.convert(cert.der).toString() == invitation.pathSegments.first;
   return client;
 }
+
+/// Prefer an unambiguous local LAN address over a proxy/TUN route.
+/// A /24 match is only a preference; other subnet layouts use the OS route.
+String? assistLanAddress(Iterable<String> localAddresses, String peer) {
+  final remote = InternetAddress.tryParse(peer);
+  if (remote == null || remote.type != InternetAddressType.IPv4) return null;
+  final bytes = remote.rawAddress;
+  final matches = localAddresses.where((value) {
+    final local = InternetAddress.tryParse(value);
+    if (local == null || local.type != InternetAddressType.IPv4 || local.isLoopback || local.isLinkLocal) return false;
+    final own = local.rawAddress;
+    return own[0] == bytes[0] && own[1] == bytes[1] && own[2] == bytes[2];
+  }).toSet();
+  return matches.length == 1 ? matches.single : null;
+}
+
+String assistOfferError(Object error, String phase) {
+  if (error is FormatException) return error.message;
+  if (error is SocketException) {
+    final code = error.osError?.errorCode;
+    return '协助失败（$phase）：网络连接失败' + (code == null ? '' : '，系统错误 $code') + '。请确认对方在线，代理未接管局域网，并检查防火墙。';
+  }
+  if (error is TimeoutException) return '协助失败（$phase）：连接超时，请确认对方在线且局域网可直连。';
+  if (error is TlsException) return '协助失败（$phase）：无法初始化设备证书，请重启言易后重试。';
+  return '协助失败（$phase）：' + error.runtimeType.toString() + '，请重新发起协助。';
+}

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/assist/assist_page.dart';
 import 'package:localsend_app/assist/group_page.dart';
+import 'package:localsend_app/assist/desktop_assist.dart';
 import 'package:localsend_app/assist/native_gamepad.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
@@ -16,6 +18,7 @@ class AssistConnectionChoice {
 }
 
 Future<void> openAssistConnection(BuildContext context, {String? initialPeerKey, bool controlRemote = true}) async {
+  if (DesktopAssistHost.busy(context, notify: true)) return;
   final choice = await Navigator.of(context).push<AssistConnectionChoice>(
     MaterialPageRoute(
       builder: (_) => AssistConnectionPage(initialPeerKey: initialPeerKey, controlRemote: controlRemote),
@@ -26,21 +29,20 @@ Future<void> openAssistConnection(BuildContext context, {String? initialPeerKey,
 }
 
 Future<void> startAssistChoice(BuildContext context, AssistConnectionChoice choice) async {
-  await Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (routeContext) {
-        if (choice.controlRemote && choice.devices.length > 1) return GroupAssistPage(devices: choice.devices, screen: choice.screen);
-        final device = choice.devices.single;
-        return AssistPage(
-          peerIp: device.ip,
-          peerPort: device.port,
-          controlRemote: choice.controlRemote,
-          shareScreen: choice.screen,
-          sendRequest: (link) => sendAssistInvitation(routeContext, device, link, screen: choice.screen, controlRemote: choice.controlRemote),
-        );
-      },
-    ),
-  );
+  final group = choice.controlRemote && choice.devices.length > 1;
+  final label = group ? '设备控制 · ${choice.devices.length} 台' : '远程协助 · ${choice.devices.single.alias}';
+  await DesktopAssistHost.present(context, label, (routeContext, session) {
+    if (group) return GroupAssistPage(devices: choice.devices, screen: choice.screen, desktop: session);
+    final device = choice.devices.single;
+    return AssistPage(
+      desktop: session,
+      peerIp: device.ip,
+      peerPort: device.port,
+      controlRemote: choice.controlRemote,
+      shareScreen: choice.screen,
+      sendRequest: (link) => sendAssistInvitation(routeContext, device, link, screen: choice.screen, controlRemote: choice.controlRemote),
+    );
+  });
 }
 
 /// GKME-style connection settings, backed by YanYi's authenticated online peers.
@@ -57,6 +59,14 @@ class AssistConnectionPage extends StatefulWidget {
 class _ConnectionState extends State<AssistConnectionPage> {
   late bool controlRemote = widget.controlRemote;
   bool screen = true;
+  final devicePages = PageController();
+  int devicePage = 0;
+  @override
+  void dispose() {
+    devicePages.dispose();
+    super.dispose();
+  }
+
   final chosen = <String>{};
   List<MapEntry<String, Map<String, dynamic>>> get online => mailHelper.nativeAddresses.entries
       .where((e) => mailHelper.onlineNativeKeys.contains(e.key) && e.value['https'] == true && e.value['ip'] != null)
@@ -97,7 +107,7 @@ class _ConnectionState extends State<AssistConnectionPage> {
   }
 
   Widget card(String title, List<Widget> children) => Container(
-    padding: const EdgeInsets.all(16),
+    padding: EdgeInsets.all(Platform.isWindows ? 12 : 16),
     decoration: BoxDecoration(color: const Color(0xff292929), borderRadius: BorderRadius.circular(10)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,18 +122,21 @@ class _ConnectionState extends State<AssistConnectionPage> {
   @override
   Widget build(BuildContext context) => Theme(
     data: ThemeData.dark(useMaterial3: true).copyWith(
-      scaffoldBackgroundColor: const Color(0xff1d1d1d),
+      visualDensity: Platform.isWindows ? VisualDensity.compact : VisualDensity.standard,
+      scaffoldBackgroundColor: Theme.of(context).isOled ? Colors.black : const Color(0xff1d1d1d),
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff849388), brightness: Brightness.dark),
     ),
     child: Builder(
       builder: (context) => Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: !Platform.isAndroid && !widget.embedded,
+          toolbarHeight: Platform.isWindows ? 48 : null,
           title: const Text('远程协助'),
           actions: [if (Platform.isAndroid || Platform.isWindows) const NativeGamepadButton()],
-          backgroundColor: const Color(0xff1d1d1d),
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         ),
         body: SafeArea(
+          bottom: !widget.embedded,
           child: ValueListenableBuilder<int>(
             valueListenable: mailRevision,
             builder: (context, _, child) {
@@ -153,7 +166,7 @@ class _ConnectionState extends State<AssistConnectionPage> {
                   onChanged: (v) => setState(() => screen = v),
                 ),
               ]);
-              final devices = card('言易在线设备', [
+              final devices = card(Platform.isAndroid ? '所有设备' : '言易在线设备', [
                 if (peers.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 28),
@@ -162,9 +175,12 @@ class _ConnectionState extends State<AssistConnectionPage> {
                 for (final entry in peers)
                   CheckboxListTile(
                     key: ValueKey(entry.key),
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding: Platform.isAndroid ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6) : EdgeInsets.zero,
+                    secondary: Platform.isAndroid ? const Icon(Icons.devices_outlined, color: Colors.tealAccent) : null,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    tileColor: Platform.isAndroid && chosen.contains(entry.key) ? const Color(0xff203d39) : null,
                     title: Text(mailHelper.peers[entry.key]?.name ?? entry.key),
-                    subtitle: Text(entry.value['ip'].toString()),
+                    subtitle: Text(Platform.isAndroid ? '在线 · ${entry.value['ip']}' : entry.value['ip'].toString()),
                     value: chosen.contains(entry.key),
                     onChanged: (v) => setState(() {
                       if (v == true) {
@@ -175,6 +191,14 @@ class _ConnectionState extends State<AssistConnectionPage> {
                       }
                     }),
                   ),
+                if (Platform.isAndroid)
+                  for (final entry in mailHelper.nativeAddresses.entries.where((e) => !peers.any((p) => p.key == e.key)))
+                    ListTile(
+                      enabled: false,
+                      leading: const Icon(Icons.devices_outlined),
+                      title: Text(mailHelper.peers[entry.key]?.name ?? entry.key),
+                      subtitle: const Text('离线'),
+                    ),
                 TextButton.icon(
                   onPressed: () => context.ref.redux(nearbyDevicesProvider).dispatch(StartMulticastScan()),
                   icon: const Icon(Icons.refresh),
@@ -185,22 +209,73 @@ class _ConnectionState extends State<AssistConnectionPage> {
                 builder: (context, size) => Column(
                   children: [
                     Expanded(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: size.maxWidth >= 700
-                            ? Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: settings),
-                                  const SizedBox(width: 16),
-                                  Expanded(child: devices),
-                                ],
-                              )
-                            : Column(children: [settings, const SizedBox(height: 16), devices]),
-                      ),
+                      child: Platform.isAndroid
+                          ? Row(
+                              children: [
+                                SizedBox(
+                                  width: 72,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onVerticalDragEnd: (e) {
+                                      final speed = e.primaryVelocity ?? 0;
+                                      if (speed.abs() > 40)
+                                        devicePages.animateToPage(
+                                          speed < 0 ? 1 : 0,
+                                          duration: const Duration(milliseconds: 220),
+                                          curve: Curves.easeOut,
+                                        );
+                                    },
+                                    child: Column(
+                                      children: [
+                                        for (var i = 0; i < 2; i++)
+                                          TextButton(
+                                            onPressed: () =>
+                                                devicePages.animateToPage(i, duration: const Duration(milliseconds: 220), curve: Curves.easeOut),
+                                            child: Column(
+                                              children: [
+                                                Icon(i == 0 ? Icons.devices : Icons.tune, color: i == devicePage ? Colors.tealAccent : Colors.grey),
+                                                Text(i == 0 ? '设备' : '设置'),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(
+                                  child: PageView(
+                                    controller: devicePages,
+                                    scrollDirection: Axis.vertical,
+                                    onPageChanged: (i) => setState(() => devicePage = i),
+                                    children: [
+                                      for (final page in [devices, settings])
+                                        ListView(padding: const EdgeInsets.fromLTRB(8, 6, 8, 4), children: [page]),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          : SingleChildScrollView(
+                              padding: EdgeInsets.all(Platform.isWindows ? 10 : 16),
+                              child: size.maxWidth >= 700
+                                  ? Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(child: settings),
+                                        SizedBox(width: Platform.isWindows ? 10 : 16),
+                                        Expanded(child: devices),
+                                      ],
+                                    )
+                                  : Column(children: [settings, const SizedBox(height: 16), devices]),
+                            ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      padding: Platform.isAndroid
+                          ? const EdgeInsets.fromLTRB(12, 2, 12, 2)
+                          : Platform.isWindows
+                          ? const EdgeInsets.fromLTRB(12, 4, 12, 10)
+                          : const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       child: Row(
                         children: [
                           Expanded(

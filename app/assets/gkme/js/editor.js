@@ -71,9 +71,19 @@ export class LayoutEditor {
     return this.panel.classList.contains("show");
   }
 
+  // Keep the editor in the same frame as the controls, with a dedicated
+  // parameter area. The parent restores its prior split after save/discard.
+  _dock(active) {
+    const frame = window.frameElement;
+    if (frame?.id !== "pad") return;
+    document.body.classList.toggle("layout-editing", active);
+    frame.dispatchEvent(new CustomEvent("layout-editor", {detail:active}));
+  }
+
   // ── open / close ──
   open() {
     const layout = this.app.layout;
+    this._dock(true);
     layout.enterEditMode();
     this._adjusting = false;
     this._updateActions();
@@ -88,6 +98,7 @@ export class LayoutEditor {
     const layout = this.app.layout;
     layout.blockSelection = false;
     if (this.app.globalSettings) this.app.globalSettings.hide();
+    this._dock(false);
     layout.exitEditMode();
     this._adjusting = false;
     this._updateActions();

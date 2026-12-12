@@ -1,13 +1,21 @@
 import {clientToElement} from '../novnc/core/util/element.js';
 
-// Keep motion, held buttons and the scroll gesture independent. The pointer
+// Separate relative motion from two-finger scrolling and two-finger taps. The pointer
 // is drawn in viewport coordinates and mapped through the same rotation as taps.
-export function createVirtualTrackpad(viewport, remote, rfb, closeMode) {
+export function createVirtualTrackpad(viewport, remote, rfb, wheelSpeed = () => 1) {
     const surface = document.getElementById('trackpad-surface');
     const cursor = document.getElementById('trackpad-cursor');
     const toggle = document.getElementById('trackpad-open');
-    const fingers = new Map(), held = new Map();
+    const fingers = new Map();
     let x = .5, y = .5, scroll = 0, pending = 0, mayTap = false;
+    let contacts = 0, began = 0, dragPoint = null;
+    function releaseDrag() {
+        if (!dragPoint) return;
+        cancelAnimationFrame(pending);
+        pending = 0;
+        rfb._handleMouseButton(dragPoint.x, dragPoint.y, 0);
+        dragPoint = null;
+    }
     function point() {
         const canvas = remote.querySelector('canvas');
         if (!canvas || !canvas.clientWidth || surface.hidden) return null;
@@ -25,13 +33,13 @@ export function createVirtualTrackpad(viewport, remote, rfb, closeMode) {
         pending = 0;
         const at = point();
         if (!at) return;
-        for (const mask of held.values()) extra |= mask;
         rfb._handleMouseButton(at.pos.x, at.pos.y, extra);
     }
     function reset() {
+        releaseDrag();
         cancelAnimationFrame(pending);
         pending = 0;
-        if (held.size) { held.clear(); send(); }
+        contacts = 0;
         fingers.clear();
         mayTap = false;
         scroll = 0;
@@ -42,24 +50,15 @@ export function createVirtualTrackpad(viewport, remote, rfb, closeMode) {
         toggle.setAttribute('aria-pressed', String(active));
         if (active) point();
     }
-    const close = document.getElementById('trackpad-close');
-    close.onclick = () => {
-        closeMode();
-        toggle.focus({preventScroll: true});
-    };
     surface.onpointerdown = e => {
-        if (close.contains(e.target)) return;
         if (e.button !== 0) return;
-        const button = e.target.closest('[data-mask]');
-        if (button) {
-            mayTap = false;
-            const mask = Number(button.dataset.mask);
-            if (mask >= 8) { send(mask); send(); }
-            else { held.set(e.pointerId, mask); send(); }
-        } else {
-            mayTap = fingers.size === 0 && held.size === 0;
-            fingers.set(e.pointerId, {x: e.clientX, y: e.clientY, distance: 0});
+        if (!fingers.size) {
+            began = performance.now(); contacts = 0; mayTap = true; scroll = 0;
         }
+        fingers.set(e.pointerId, {x:e.clientX,y:e.clientY,distance:0});
+        contacts++;
+        if (contacts > 1) releaseDrag();
+        if (contacts > 2) mayTap = false;
         surface.setPointerCapture(e.pointerId);
         e.preventDefault();
     };
@@ -69,35 +68,42 @@ export function createVirtualTrackpad(viewport, remote, rfb, closeMode) {
         const dx = e.clientX - finger.x, dy = e.clientY - finger.y;
         finger.x = e.clientX; finger.y = e.clientY;
         finger.distance += Math.hypot(dx, dy);
+        if (contacts >= 2 && finger.distance > 9) mayTap = false;
         if (fingers.size >= 2) {
-            mayTap = false;
-            scroll += dy / fingers.size;
+            scroll += dy * wheelSpeed() / fingers.size;
             const ticks = Math.min(8, Math.floor(Math.abs(scroll) / 22));
             for (let i = 0; i < ticks; i++) { send(scroll > 0 ? 16 : 8); send(); }
             scroll -= Math.sign(scroll) * ticks * 22;
-        } else if (finger.distance > 3 || held.size) {
-            mayTap = false;
+        } else if (contacts === 1 && finger.distance > 4) {
             const at = point();
             if (!at) return;
+            if (mayTap && performance.now() - began >= 500) {
+                dragPoint = at.pos;
+                send(1);
+            }
+            mayTap = false;
             x = Math.max(0, Math.min(1, x + dx / at.width));
             y = Math.max(0, Math.min(1, y + dy / at.height));
-            if (!pending) pending = requestAnimationFrame(() => send());
+            if (dragPoint) {
+                dragPoint = point()?.pos ?? dragPoint;
+                send(1);
+            } else if (!pending) pending = requestAnimationFrame(() => send());
         }
     };
     function finish(e) {
-        if (held.delete(e.pointerId)) send();
-        if (fingers.delete(e.pointerId) && e.type === 'pointerup' && mayTap && fingers.size === 0) {
+        if (!fingers.delete(e.pointerId)) return;
+        if (e.type !== 'pointerup') mayTap = false;
+        if (fingers.size) return;
+        releaseDrag();
+        const elapsed = performance.now() - began;
+        if (mayTap && contacts === 2 && elapsed < 300) {
+            send(4); send();
+        } else if (mayTap && contacts === 1 && elapsed < 450) {
             send(1); send();
         }
         mayTap = false;
-        scroll = 0;
     }
     surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = finish;
-    surface.querySelectorAll('[data-mask]').forEach(button => {
-        button.onclick = e => {
-            if (e.detail === 0) { send(Number(button.dataset.mask)); send(); }
-        };
-    });
     new ResizeObserver(point).observe(viewport);
     window.addEventListener('blur', reset);
     document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });

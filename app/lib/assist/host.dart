@@ -8,13 +8,18 @@ import 'package:jni/jni.dart' as jni;
 class AttendedHost {
   final String? executablePath;
   final void Function(Uint8List)? videoFrame;
-  AttendedHost({this.executablePath, this.videoFrame});
+  final bool remembered;
+  final Future<void> Function(bool)? changeMode;
+  final void Function()? onStopped;
+  AttendedHost({this.executablePath, this.videoFrame, this.remembered = false, this.changeMode, this.onStopped});
   Process? _process;
   ServerSocket? _listener;
   Socket? _channel;
   StreamIterator<String>? _lines;
   Future<void> _pending = Future.value();
   bool _closed = false;
+  static AttendedHost? _desktopHost;
+  static bool get desktopBusy => _desktopHost != null;
 
   static String android(String value) {
     final cls = jni.JClass.forName('org/localsend/localsend_app/AttendedInput');
@@ -28,9 +33,22 @@ class AttendedHost {
     }
   }
 
+  static Future<void> awaitAccessibility(bool Function() cancelled) async {
+    if (android('status') == 'ready') return;
+    if (android('open-settings') == 'ok') {
+      for (int i = 0; i < 240 && !cancelled(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (android('status') == 'ready') return;
+      }
+    }
+    throw StateError('请在系统无障碍设置中启用「言易远程协助」，然后返回。');
+  }
+
   Future<void> start(bool screen) async {
     final mode = screen ? 'screen' : 'blind';
     if (Platform.isAndroid) {
+      await awaitAccessibility(() => _closed);
+      if (_closed) throw StateError('会话已结束');
       final response = android(mode);
       if (response != 'ok') throw StateError(response == 'requiresAndroid11' ? '手机共享画面需要 Android 11 或以上版本' : '请在系统无障碍设置中启用「言易远程协助」');
       for (var i = 0; i < 1200 && !_closed; i++) {
@@ -42,17 +60,28 @@ class AttendedHost {
       }
       throw StateError('共享未启动，请解锁设备并确认系统录屏授权。');
     }
+    if (_desktopHost != null) throw StateError('本机已有远程协助会话');
+    _desktopHost = this;
     final executable = executablePath ?? File(Platform.resolvedExecutable).parent.uri.resolve('AttendedHost.exe').toFilePath();
     try {
       final listener = _listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final token = base64UrlEncode(List.generate(32, (_) => Random.secure().nextInt(256)));
-      final process = _process = await Process.start(executable, [mode, '${listener.port}', token]);
+      final process = _process = await Process.start(
+        executable,
+        [mode, '${listener.port}', token],
+        environment: {'YANYI_CONNECTION': changeMode == null ? 'once' : (remembered ? 'remember' : 'ask')},
+      );
       if (_closed) {
         process.kill();
         throw StateError('会话已结束');
       }
       unawaited(_readVideo(process.stdout));
-      unawaited(process.stderr.drain<void>());
+      unawaited(_readSessionEvents(process));
+      unawaited(
+        process.exitCode.then((_) {
+          if (!_closed) onStopped?.call();
+        }),
+      );
       final channel = _channel = await listener.first.timeout(const Duration(seconds: 30));
       await listener.close();
       channel.setOption(SocketOption.tcpNoDelay, true);
@@ -67,6 +96,18 @@ class AttendedHost {
     } catch (_) {
       close();
       rethrow;
+    }
+  }
+
+  Future<void> _readSessionEvents(Process process) async {
+    try {
+      await for (final event in process.stderr.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter())) {
+        if (_closed || changeMode == null || (event != 'remember' && event != 'forget')) continue;
+        await changeMode!(event == 'remember');
+        if (!_closed) process.stdin.writeln('saved');
+      }
+    } catch (_) {
+      if (!_closed) onStopped?.call();
     }
   }
 
@@ -127,6 +168,7 @@ class AttendedHost {
   void close() {
     if (_closed) return;
     _closed = true;
+    if (identical(_desktopHost, this)) _desktopHost = null;
     unawaited(_listener?.close());
     _channel?.destroy();
     unawaited(_lines?.cancel());

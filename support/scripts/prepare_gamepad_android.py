@@ -110,7 +110,7 @@ def configure(args):
     manifest.find("application").attrib.pop(ANDROID+"name")
     manifest.write(shell/"AndroidManifest.xml", encoding="utf-8")
     library(shell, "org.localsend.localsend_app", shell_src,
-            [embed] + ["api project(':" + n + "')" for n in projects], shell/"AndroidManifest.xml")
+            [embed, "implementation 'androidx.core:core-ktx:1.19.1'"] + ["api project(':" + n + "')" for n in projects], shell/"AndroidManifest.xml")
     for name in projects + ["yanyiShell"]:
         settings.extend([f'include(":{name}")', f'project(":{name}").projectDir = file({literal(work/name)})'])
     settings_file = base / "settings.gradle.kts"

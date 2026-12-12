@@ -53,6 +53,7 @@ class _ReceiveTabState extends State<ReceiveTab> {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = Theme.of(context).platform == TargetPlatform.windows;
     final alias = context.watch(settingsProvider.select((s) => s.alias));
     final serverState = context.watch(serverProvider);
     final localIps = context.watch(localIpProvider.select((s) => s.localIps));
@@ -63,7 +64,7 @@ class _ReceiveTabState extends State<ReceiveTab> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: ResponsiveListView.defaultMaxWidth),
             child: Padding(
-              padding: const EdgeInsets.all(30),
+              padding: EdgeInsets.all(desktop ? 14 : 30),
               child: ColumnListView(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -81,21 +82,26 @@ class _ReceiveTabState extends State<ReceiveTab> {
                               return RotatingWidget(
                                 duration: const Duration(seconds: 15),
                                 spinning: serverState != null && animations && (activeTab == HomeTab.receive || activeTab == HomeTab.receiveFiles),
-                                child: const LocalSendLogo(withText: false),
+                                child: desktop
+                                    ? const SizedBox.square(dimension: 112, child: FittedBox(child: LocalSendLogo(withText: false)))
+                                    : const LocalSendLogo(withText: false),
                               );
                             },
                           ),
                         ),
                         FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(serverState?.alias ?? alias, style: const TextStyle(fontSize: 48)),
+                          child: Text(
+                            serverState?.alias ?? alias,
+                            style: TextStyle(fontSize: desktop ? 32 : 48, fontWeight: desktop ? FontWeight.w600 : null),
+                          ),
                         ),
                         InitialFadeTransition(
                           duration: const Duration(milliseconds: 300),
                           delay: const Duration(milliseconds: 500),
                           child: Text(
                             serverState == null ? t.general.offline : localIps.map((ip) => '#${ip.visualId}').toSet().join(' '),
-                            style: const TextStyle(fontSize: 24),
+                            style: TextStyle(fontSize: desktop ? 16 : 24),
                             textAlign: TextAlign.center,
                           ),
                         ),

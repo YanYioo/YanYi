@@ -4,7 +4,7 @@ homepage: https://localsend.org/
 publish_to: "none"
 resolution: workspace
 
-version: 1.0.3+685
+version: 1.0.9+692
 
 environment:
   flutter: ^3.41.0
@@ -114,8 +114,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - path: assets/native_gamepad/GKME_Setup_4.12.0.0_x64.exe
-      platforms: [windows]
     - assets/native_gamepad/LICENSE
     - assets/gkme/
     - assets/gkme/assets/

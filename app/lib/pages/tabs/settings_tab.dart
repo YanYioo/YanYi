@@ -30,6 +30,7 @@ import 'package:localsend_app/widget/dialogs/quick_save_from_favorites_notice.da
 import 'package:localsend_app/widget/dialogs/quick_save_notice.dart';
 import 'package:localsend_app/widget/dialogs/text_field_tv.dart';
 import 'package:localsend_app/widget/dialogs/text_field_with_actions.dart';
+import 'package:localsend_app/widget/interface_text_size.dart';
 import 'package:localsend_app/widget/labeled_checkbox.dart';
 import 'package:localsend_app/widget/local_send_logo.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
@@ -48,9 +49,14 @@ class SettingsTab extends StatelessWidget {
       provider: (ref) => settingsTabControllerProvider,
       builder: (context, vm) {
         final ref = context.ref;
+        final desktop = Theme.of(context).platform == TargetPlatform.windows;
+        final compact = desktop || Theme.of(context).platform == TargetPlatform.android;
         return ResponsiveListView(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 40),
+          maxWidth: desktop ? 720 : ResponsiveListView.defaultMaxWidth,
+          tabletPadding: compact ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8) : null,
+          padding: compact ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8) : const EdgeInsets.symmetric(horizontal: 15, vertical: 40),
           children: [
+            if (compact) const InterfaceTextSetting(),
             _SettingsEntry(
               label: '我的名字',
               child: TextFieldWithActions(
@@ -105,9 +111,10 @@ class SettingsTab extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 30),
+            SizedBox(height: compact ? 6 : 30),
             if (checkPlatform([TargetPlatform.windows, TargetPlatform.android]))
               ListTile(
+                dense: compact,
                 leading: const Icon(Icons.folder_open),
                 title: const Text('打开接收文件夹'),
                 subtitle: vm.settings.destination == null ? null : Text(vm.settings.destination!),
@@ -131,7 +138,15 @@ class SettingsTab extends StatelessWidget {
                   }
                 },
               ),
-            const AssistRoleSettings(),
+            if (compact)
+              const ListTileTheme(
+                dense: true,
+                minVerticalPadding: 4,
+                contentPadding: EdgeInsets.symmetric(horizontal: 10),
+                child: AssistRoleSettings(),
+              )
+            else
+              const AssistRoleSettings(),
             _SettingsSection(
               title: t.settingsTab.general.title,
               children: [
@@ -143,7 +158,7 @@ class SettingsTab extends StatelessWidget {
                       return DropdownMenuItem(
                         value: theme,
                         alignment: Alignment.center,
-                        child: Text(theme.humanName),
+                        child: Text(theme.humanName, maxLines: 1, overflow: TextOverflow.ellipsis),
                       );
                     }).toList(),
                     onChanged: (theme) => vm.onChangeTheme(context, theme),
@@ -408,7 +423,7 @@ class SettingsTab extends StatelessWidget {
                   alignment: Alignment.topLeft,
                   firstChild: Container(),
                   secondChild: Padding(
-                    padding: const EdgeInsets.only(bottom: 15),
+                    padding: EdgeInsets.only(bottom: compact ? 5 : 15),
                     child: Text(t.settingsTab.network.needRestart, style: TextStyle(color: Theme.of(context).colorScheme.warning)),
                   ),
                 ),
@@ -548,7 +563,7 @@ class SettingsTab extends StatelessWidget {
                   alignment: Alignment.topLeft,
                   firstChild: Container(),
                   secondChild: Padding(
-                    padding: const EdgeInsets.only(bottom: 15),
+                    padding: EdgeInsets.only(bottom: compact ? 5 : 15),
                     child: Text(
                       t.settingsTab.network.portWarning(defaultPort: defaultPort),
                       style: const TextStyle(color: Colors.grey),
@@ -561,7 +576,7 @@ class SettingsTab extends StatelessWidget {
                   alignment: Alignment.topLeft,
                   firstChild: Container(),
                   secondChild: Padding(
-                    padding: const EdgeInsets.only(bottom: 15),
+                    padding: EdgeInsets.only(bottom: compact ? 5 : 15),
                     child: Text(
                       t.settingsTab.network.multicastGroupWarning(defaultMulticast: defaultMulticastGroup),
                       style: const TextStyle(color: Colors.grey),
@@ -624,8 +639,8 @@ class SettingsTab extends StatelessWidget {
                 const SizedBox(width: 10),
               ],
             ),
-            const SizedBox(height: 20),
-            const LocalSendLogo(withText: true),
+            SizedBox(height: compact ? 10 : 20),
+            if (compact) const SizedBox(height: 64, child: FittedBox(child: LocalSendLogo(withText: false))) else const LocalSendLogo(withText: true),
             const SizedBox(height: 5),
             ref
                 .watch(versionProvider)
@@ -652,7 +667,7 @@ class SettingsTab extends StatelessWidget {
                 label: Text(t.changelogPage.title),
               ),
             ),
-            const SizedBox(height: 80),
+            SizedBox(height: compact ? 0 : 80),
           ],
         );
       },
@@ -669,29 +684,33 @@ class _SettingsEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = Theme.of(context).platform == TargetPlatform.windows;
+    final compact = desktop || Theme.of(context).platform == TargetPlatform.android;
+    final fontSize = MediaQuery.textScalerOf(context).scale(14);
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label),
+        if (description != null)
+          Text(description!, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ],
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label),
-                if (description != null)
-                  Text(
-                    description!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 150,
-            child: child,
-          ),
-        ],
+      padding: EdgeInsets.only(bottom: compact ? 5 : 15),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final fieldWidth = desktop ? (fontSize > 16 ? 216.0 : 186.0) : 150.0;
+          if (compact && box.maxWidth < fieldWidth + 10 + fontSize * 6) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [title, const SizedBox(height: 4), child]);
+          }
+          return Row(
+            children: [
+              Expanded(child: title),
+              const SizedBox(width: 10),
+              SizedBox(width: fieldWidth, child: child),
+            ],
+          );
+        },
       ),
     );
   }
@@ -714,6 +733,16 @@ class _BooleanEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (theme.platform == TargetPlatform.android || theme.platform == TargetPlatform.windows) {
+      return SwitchListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(label, style: theme.textTheme.bodyMedium),
+        subtitle: description == null ? null : Text(description!, style: theme.textTheme.bodySmall),
+        value: value,
+        onChanged: onChanged,
+      );
+    }
     return _SettingsEntry(
       label: label,
       description: description,
@@ -794,16 +823,18 @@ class _SettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final desktop = Theme.of(context).platform == TargetPlatform.windows;
+    final compact = desktop || Theme.of(context).platform == TargetPlatform.android;
     return Padding(
-      padding: padding,
+      padding: compact ? padding.copyWith(bottom: padding.bottom.clamp(0.0, 4.0).toDouble()) : padding,
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.only(left: 15, right: 15, top: 15),
+          padding: compact ? EdgeInsets.fromLTRB(desktop ? 14 : 10, 8, desktop ? 14 : 10, 2) : const EdgeInsets.only(left: 15, right: 15, top: 15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 4 : 10),
               ...children,
             ],
           ),

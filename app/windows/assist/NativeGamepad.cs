@@ -79,6 +79,9 @@ internal static class NativeGamepad {
         using (var parent = Process.GetProcessById(ownerId)) {
             var owner = parent.MainWindowHandle;
             if (owner == IntPtr.Zero) return 4;
+            var bundledHost = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GamepadHost", "GKME.exe");
+            if (!File.Exists(bundledHost)) return 3;
+            if (!GamepadConnections.PrepareDriver(bundledHost, new Owner(owner))) return 5;
             var window = RunningHost();
             Process started = null;
             try {
@@ -134,9 +137,9 @@ internal static class NativeGamepad {
             back.AccessibleName = "返回会话"; back.Click += (s,e) => form.Close();
             bar.Controls.Add(back);
             bar.Controls.Add(new Label { Text="言易  ·  手柄模式2", AutoSize=true, ForeColor=Color.White, Margin=new Padding(12,7,12,0) });
-            var setup = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"data","flutter_assets","assets","native_gamepad","GKME_Setup_4.12.0.0_x64.exe");
+            var host = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"GamepadHost","GKME.exe");
             var connections = new Button { Text="连接与驱动", AutoSize=true, FlatStyle=FlatStyle.Flat, ForeColor=Color.White };
-            connections.Click += (s,e) => GamepadConnections.Show(form,setup);
+            connections.Click += (s,e) => GamepadConnections.Show(form,host);
             bar.Controls.Add(connections);
             if (started == null && !UsesBundledHost(window)) {
                 bar.Controls.Add(new Label {

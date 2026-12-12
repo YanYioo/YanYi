@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -5,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localsend_app/assist/assist_page.dart';
 import 'package:localsend_app/assist/group_page.dart';
+import 'package:localsend_app/assist/rfb_bridge.dart';
+import 'package:refena_flutter/refena_flutter.dart';
 import 'package:localsend_app/web_helper/mailbox.dart';
 import 'package:localsend_app/web_helper/panel.dart';
 import 'package:localsend_app/web_helper/service.dart';
@@ -17,7 +20,84 @@ class _Peer extends Fake implements WebSocket {
   Future<void> close([int? code, String? reason]) async {}
 }
 
+class _Viewer extends _Peer {
+  final events = StreamController<dynamic>(sync: true);
+  @override
+  StreamSubscription<dynamic> listen(void Function(dynamic)? onData, {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      events.stream.listen(onData, onDone: onDone, onError: onError, cancelOnError: cancelOnError);
+}
+
 void main() {
+  testWidgets('empty conversation list can scan from the group row and from blank space', (tester) async {
+    var scans = 0;
+    await tester.pumpWidget(
+      RefenaScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: BrowserPanel(
+              const [],
+              const {},
+              const [],
+              (_) {},
+              phoneList: PhoneList.chats,
+              onRefresh: () async {
+                scans++;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.textContaining('下拉扫描设备'), findsOneWidget);
+    await tester.dragFrom(const Offset(200, 260), const Offset(0, 285));
+    await tester.pumpAndSettle();
+    expect(scans, 1);
+    await tester.drag(find.text(mailHelper.group.name), const Offset(0, 320));
+    await tester.pumpAndSettle();
+    expect(scans, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('Android touch bridge streams holds, maps back and scroll, and releases on disconnect', () async {
+    final socket = _Viewer();
+    final log = <String>[];
+    final bridge = RfbBridge(
+      socket,
+      frame: () => null,
+      revision: () => 0,
+      nativeInput: () => false,
+      touchInput: () => true,
+      send: log.add,
+      videoSize: () => (101, 101),
+      frameNotifications: true,
+    );
+    socket.events.add([...('RFB 003.008\n'.codeUnits), 1, 1]);
+    void pointer(int mask, int x, int y) => socket.events.add([5, mask, 0, x, 0, y]);
+    pointer(1, 20, 30);
+    expect(log.single, 'contact 0 2000 3000 1');
+    pointer(0, 45, 60);
+    pointer(4, 45, 60);
+    pointer(4, 45, 60);
+    pointer(0, 45, 60);
+    pointer(16, 50, 50);
+    pointer(0, 50, 50);
+    pointer(1, 90, 95);
+    bridge.close();
+    await socket.events.close();
+    expect(log, [
+      'contact 0 2000 3000 1',
+      'contact 0 4500 6000 0',
+      'touch-back',
+      'gesture 5000 6400 5000 3600',
+      'contact 0 9000 9500 1',
+      'contact 0 9000 9500 0',
+    ]);
+    expect(validTouchInput('contact 8 0 10000 0'), isTrue);
+    expect(validTouchInput('contact 1 2 10001 1'), isFalse);
+    expect(validTouchInput('contact 9 20 20 1'), isFalse);
+  });
   test('group input reaches consenting sessions only and respects native input support', () {
     final a = AssistState()
       ..accepted = true
@@ -131,6 +211,17 @@ void main() {
       await drag.moveTo(image.localToGlobal(Offset(image.size.width * .75, image.size.height * .25)));
       await drag.up();
       expect(peer.sent.last, 'gesture 2500 7500 7500 2500');
+      state.touchInput = true;
+      final hold = await tester.startGesture(image.localToGlobal(Offset(image.size.width * .25, image.size.height * .75)));
+      expect(peer.sent.last, 'contact 0 2500 7500 1');
+      await tester.pump(const Duration(milliseconds: 20));
+      await hold.moveTo(image.localToGlobal(Offset(image.size.width * .75, image.size.height * .25)));
+      await hold.up();
+      expect(peer.sent.last, 'contact 0 7500 2500 0');
+      final cancelled = await tester.startGesture(image.localToGlobal(image.size.center(Offset.zero)));
+      await cancelled.cancel();
+      expect(peer.sent.last, 'touch-reset');
+      state.touchInput = false;
       await tester.tap(find.byTooltip('画面顺时针旋转 90°'));
       await tester.pump();
     }

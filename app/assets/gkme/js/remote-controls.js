@@ -2,14 +2,31 @@ import {clientToElement} from '../novnc/core/util/element.js';
 
 // Local view transforms stay separate from noVNC's framebuffer scale. Only the
 // small coordinate adapter in element.js knows about the outer zoom/rotation.
-export function createRemoteControls(viewport, remote, rfb, initialTurns, afterRightClick) {
+export function createRemoteControls(viewport, remote, rfb, initialTurns, afterRightClick, wheelSpeed = () => 1) {
     rfb._gestures.moveThreshold = 12;
     const byId = id => document.getElementById(id);
     const hint = byId('mode-hint'), value = byId('zoom-value');
     let zoom = 1, turns = initialTurns % 4, x = 0, y = 0;
     let armed = false, rightDown = false, tabletMode = false, native = false;
     let mouseDrag, gesture, stopped = false;
-    let maxX = 0, maxY = 0;
+    let maxX = 0, maxY = 0, covered = 0, beforeKeyboard = null;
+    let selection = null;
+    function setKeyboardCoverage(height) {
+        const next = Math.max(0, Math.min(height, viewport.clientHeight - 1));
+        if (covered === next) return;
+        if (!covered) beforeKeyboard = {x, y, zoom, turns};
+        covered = next;
+        remote.style.top = covered ? 'calc(50% - ' + Math.round(covered / 2) + 'px)' : '';
+        if (!covered && beforeKeyboard) {
+            const saved = beforeKeyboard;
+            beforeKeyboard = null;
+            if (zoom === saved.zoom && turns === saved.turns) {
+                x = saved.x;
+                y = saved.y;
+            } else x = y = 0;
+        }
+        paint();
+    }
     const canvas = () => remote.querySelector('canvas');
     const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
     const zoomed = () => zoom > 1.001;
@@ -21,17 +38,22 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     function paint() {
         const c = canvas(), odd = turns % 2;
         if (c && viewport.clientWidth && viewport.clientHeight) {
-            const limit = gap => zoom < 1 ? Math.abs(gap) / 2 : Math.max(0, gap / 2);
-            maxX = limit((odd ? c.clientHeight : c.clientWidth) * zoom - viewport.clientWidth);
-            maxY = limit((odd ? c.clientWidth : c.clientHeight) * zoom - viewport.clientHeight);
+            const width = (odd ? c.clientHeight : c.clientWidth) * zoom;
+            const height = (odd ? c.clientWidth : c.clientHeight) * zoom;
+            const visible = Math.max(1, viewport.clientHeight - covered);
+            const limit = (content, span) => Math.abs(content - span) / 2 +
+                Math.min(content, span) * (covered ? .32 : .15);
+            maxX = limit(width, viewport.clientWidth);
+            maxY = limit(height, visible);
             c.dataset.yanyiTurns = String(turns); c.dataset.yanyiZoom = String(zoom);
         }
         panBy(0, 0);
-        rfb._gestures.localPanThreshold = native && zoomed() ? 6 : null;
+        rfb._gestures.localPanThreshold = native && zoomed() && !tabletMode ? 6 : null;
         value.textContent = Math.round(zoom * 100) + '%';
-        byId('zoom-out').disabled = zoom <= .15; byId('zoom-in').disabled = zoom >= 4;
+        byId('zoom-fit').disabled = tabletMode;
+        byId('zoom-out').disabled = tabletMode || zoom <= .15; byId('zoom-in').disabled = tabletMode || zoom >= 4;
         viewport.classList.toggle('panning', zoomed());
-        hint.textContent = armed ? '轻点执行右键 · 放大后拖动只移动画面' : zoomed() ? (native ? '单指拖动画面 · 双击打开 · 长按右键' : '拖动调整显示位置 · 轻点操作远端') : tabletMode ? '单指滑动页面 · 双指缩放画面' : '';
+        hint.textContent = tabletMode ? '轻点操作 · 滑动滚动远端内容' : armed ? '轻点执行右键 · 放大后拖动只移动画面' : zoomed() ? (native ? '拖动画面 · 长按拖动选字 · 长按松开右击' : '拖动调整显示位置 · 轻点操作远端') : '';
         hint.hidden = !armed && !zoomed() && !tabletMode;
     }
     function resize() {
@@ -41,13 +63,15 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
         remote.style.height = (turns % 2 ? w : h) + 'px';
         paint();
     }
-    function setZoom(next, at) {
+    function setZoom(next, at, shiftX = 0, shiftY = 0) {
+        if (tabletMode) return;
         next = clamp(next, .15, 4);
         if (next !== zoom) rfb._gestureLastTapTime = null;
         const rect = viewport.getBoundingClientRect();
         const px = at ? at.x - rect.left - rect.width / 2 : 0;
-        const py = at ? at.y - rect.top - rect.height / 2 : 0;
-        x = px - (px - x) * next / zoom; y = py - (py - y) * next / zoom;
+        const py = at ? at.y - rect.top - remote.offsetTop : 0;
+        x = px - (px - x) * next / zoom + shiftX;
+        y = py - (py - y) * next / zoom + shiftY;
         zoom = next; paint();
     }
     byId('zoom-in').onclick = () => setZoom(zoom * 1.25);
@@ -67,7 +91,12 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
             afterRightClick();
         }
     };
+    function finishSelection() {
+        if (selection?.last) sendButton(selection.last.x, selection.last.y, 0);
+        selection = null;
+    }
     function release() {
+        finishSelection();
         if (rfb._mouseButtonMask) sendButton(rfb._mousePos.x, rfb._mousePos.y, 0);
         rfb._gestureLastTapTime = null;
         rightDown = false; mouseDrag = gesture = null;
@@ -75,7 +104,7 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     function scroll(state, cx, cy) {
         let dx = cx - state.cx, dy = cy - state.cy;
         for (let i = 0; i < turns; i++) [dx, dy] = [dy, -dx];
-        state.scroll += dy; state.cx = cx; state.cy = cy;
+        state.scroll += dy * wheelSpeed(); state.cx = cx; state.cy = cy;
         const pos = clientToElement(cx, cy, canvas());
         let steps = Math.min(8, Math.floor(Math.abs(state.scroll) / 24));
         const direction = Math.sign(state.scroll), mask = direction > 0 ? 8 : 16;
@@ -86,43 +115,88 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     }
     // A touch retains its original DOM target even after the desktop moves under it.
     const onDesktop = target => target === viewport || remote.contains(target);
-    let borderGesture = false, previousPair;
-    function pair(touches) {
-        if (touches.length !== 2) return null;
-        const [a, b] = touches;
+    // Track the initial contact in viewport coordinates, including letterbox bars.
+    // Only claim a canvas touch after actual motion so taps still reach noVNC.
+    let localTouch = false, anchor, android = false, direct;
+    function directTouch(t, down) {
+        const c = canvas();
+        if (!c) return;
+        const p = clientToElement(t.clientX, t.clientY, c);
+        sendButton(p.x, p.y, down ? 1 : 0);
+        direct = down ? t : null;
+    }
+    function contact(touches) {
+        const [a,b] = touches;
+        if (!a) return null;
+        if (!b) return {x:a.clientX,y:a.clientY,ids:String(a.identifier)};
         return {x:(a.clientX+b.clientX)/2, y:(a.clientY+b.clientY)/2,
             span:Math.max(1, Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY)),
             ids:[a.identifier,b.identifier].sort().join(',')};
     }
-    function borderTouch(e) {
-        if (stopped) return;
+    function desktopTouch(e) {
+        if (stopped || tabletMode || ![...e.changedTouches].some(t => onDesktop(t.target))) return;
         const touches = [...e.touches].filter(t => onDesktop(t.target));
-        if (!borderGesture) {
-            if (e.type !== 'touchstart' || touches.length !== 2 || touches.every(t => t.target === canvas())) return;
-            interruptTouch();
-            borderGesture = true;
+        const next = contact(touches);
+        const fresh = e.type === 'touchstart' && touches.every(t =>
+            [...e.changedTouches].some(c => c.identifier === t.identifier));
+        if (fresh) {
+            if (localTouch) interruptTouch();
+            anchor = next;
         }
-        if (![...e.changedTouches].some(t => onDesktop(t.target))) return;
-        e.preventDefault(); e.stopImmediatePropagation();
-        const next = pair(touches);
-        if (next && previousPair?.ids === next.ids && e.type === 'touchmove') {
-            setZoom(zoom * next.span / previousPair.span, previousPair);
-            panBy(next.x - previousPair.x, next.y - previousPair.y);
+        // Android can hold a real accessibility stroke. Avoid waiting for
+        // noVNC's mouse gesture recognizer before forwarding the first point.
+        if (fresh && android && touches.length === 1 && touches[0].target === canvas() && zoom === 1 && !covered) {
+            e.preventDefault(); e.stopImmediatePropagation();
+            directTouch(touches[0], true);
+            return;
         }
-        previousPair = next;
-        if (!touches.length) borderGesture = false;
+        if (direct) {
+            const t = [...e.changedTouches].find(t => t.identifier === direct.identifier);
+            if (touches.length < 2) {
+                e.preventDefault(); e.stopImmediatePropagation();
+                directTouch(t || direct, e.type === 'touchmove');
+                anchor = next;
+                return;
+            }
+            directTouch(direct, false);
+        }
+        const moving = e.type === 'touchmove' && next && next.ids === anchor?.ids;
+        const border = touches.some(t => t.target !== canvas());
+        if (!localTouch) {
+            const pan = moving && !selection && (covered || Math.abs(zoom-1) > .001) &&
+                Math.hypot(next.x-anchor.x, next.y-anchor.y) >= 4;
+            if (!border && !pan && touches.length < 2) {
+                if (e.type !== 'touchmove') anchor = next;
+                return;
+            }
+            rfb._gestures.cancel();
+            release();
+            localTouch = true;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (moving) {
+            const dx = next.x-anchor.x, dy = next.y-anchor.y;
+            if (next.span && anchor.span) setZoom(zoom*next.span/anchor.span, anchor, dx, dy);
+            else panBy(dx,dy);
+        }
+        // Re-anchor immediately when another finger joins or lifts.
+        anchor = next;
+        if (!next) localTouch = false;
     }
     for (const type of ['touchstart','touchmove','touchend','touchcancel'])
-        viewport.addEventListener(type, borderTouch, {capture:true, passive:false});
+        viewport.addEventListener(type, desktopTouch, {capture:true, passive:false});
     viewport.addEventListener('wheel', e => {
         if (!e.ctrlKey || !canvas() || !onDesktop(e.target)) return;
         e.preventDefault(); e.stopImmediatePropagation();
         setZoom(zoom * Math.exp(-e.deltaY * .002), {x:e.clientX, y:e.clientY});
     }, {capture:true, passive:false});
     viewport.addEventListener('pointerdown', e => {
-        if (e.pointerType === 'touch' || e.button !== 0 || e.target !== canvas() || (!zoomed() && !tabletMode) || stopped) return;
+        const border = e.target !== canvas();
+        if (e.pointerType === 'touch' || e.button !== 0 || !onDesktop(e.target) || stopped) return;
+        if (border ? tabletMode : (zoom === 1 && !tabletMode)) return;
         e.preventDefault(); e.stopImmediatePropagation();
-        mouseDrag = {id:e.pointerId, cx:e.clientX, cy:e.clientY, startX:e.clientX, startY:e.clientY, scroll:0, moved:false, pan:zoomed()};
+        mouseDrag = {id:e.pointerId, cx:e.clientX, cy:e.clientY, startX:e.clientX, startY:e.clientY, scroll:0, moved:false, border, pan:!tabletMode};
         viewport.setPointerCapture(e.pointerId);
     }, true);
     viewport.addEventListener('pointermove', e => {
@@ -137,7 +211,7 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     function endMouse(e) {
         if (mouseDrag?.id !== e.pointerId) return;
         e.preventDefault(); e.stopImmediatePropagation();
-        if (e.type === 'pointerup' && !mouseDrag.moved) {
+        if (e.type === 'pointerup' && !mouseDrag.moved && !mouseDrag.border) {
             const p = clientToElement(e.clientX, e.clientY, canvas());
             rfb._handleMouseButton(p.x, p.y, 1); rfb._handleMouseButton(p.x, p.y, 0);
         }
@@ -149,20 +223,36 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     for (const type of ['gesturestart', 'gesturemove', 'gestureend']) viewport.addEventListener(type, e => {
         const d = e.detail;
         if (type === 'gesturestart' && d.type !== 'onetap') rfb._gestureLastTapTime = null;
+        // Wait for movement before choosing a left drag or a stationary right click.
+        // Bypass the armed right-button remap for the entire selection stroke.
         if (native && d.type === 'longpress') {
             e.preventDefault(); e.stopImmediatePropagation();
-            if (type === 'gesturestart' && !stopped) {
+            if (stopped) return;
+            if (type === 'gesturestart') {
                 release();
-                const pos = clientToElement(d.clientX, d.clientY, canvas());
-                rfb._fakeMouseMove(e, pos.x, pos.y);
-                sendButton(pos.x, pos.y, 4);
-                sendButton(pos.x, pos.y, 0);
-                if (armed) afterRightClick();
+                selection = {cx:d.clientX, cy:d.clientY, start:clientToElement(d.clientX, d.clientY, canvas())};
+            } else if (type === 'gesturemove' && selection) {
+                const s = selection;
+                if (!s.last) {
+                    if (Math.hypot(d.clientX - s.cx, d.clientY - s.cy) < 4) return;
+                    sendButton(s.start.x, s.start.y, 1);
+                }
+                s.last = clientToElement(d.clientX, d.clientY, canvas());
+                sendButton(s.last.x, s.last.y, 1);
+            } else if (type === 'gestureend' && selection) {
+                const {start, last} = selection;
+                finishSelection();
+                if (!last && !d.cancelled) {
+                    sendButton(start.x, start.y, 4);
+                    sendButton(start.x, start.y, 0);
+                    if (armed) afterRightClick();
+                }
             }
             return;
         }
+        if (tabletMode && d.type === 'pinch') return; // noVNC forwards pinch as Ctrl + wheel at the touch point.
         const local = d.type === 'pinch' || d.type === 'twodrag' || (zoomed() && ['drag','longpress'].includes(d.type));
-        const scrolling = tabletMode && native && !zoomed() && !armed && d.type === 'drag';
+        const scrolling = tabletMode && native && !armed && (d.type === 'drag' || d.type === 'twodrag');
         if (!local && !scrolling) return;
         e.preventDefault(); e.stopImmediatePropagation();
         if (stopped) return;
@@ -188,7 +278,8 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     const observer = new ResizeObserver(resize);
     observer.observe(viewport); observer.observe(rfb._canvas);
     function interruptTouch() {
-        borderGesture = false; previousPair = null;
+        if (direct) directTouch(direct, false);
+        localTouch = false; anchor = null;
         rfb._gestures.cancel();
         release();
     }
@@ -197,17 +288,17 @@ export function createRemoteControls(viewport, remote, rfb, initialTurns, afterR
     document.addEventListener('visibilitychange', onVisibilityChange);
     resize();
     return {
-        resize,
+        resize, setKeyboardCoverage,
         setMode(mode) {
             interruptTouch();
             armed = mode === 'right';
             tabletMode = mode === 'tablet';
             paint();
         },
-        capabilities(isNative) {
-            if (native !== isNative) {
+        capabilities(isNative, isAndroid = false) {
+            if (native !== isNative || android !== isAndroid) {
                 interruptTouch();
-                native = isNative;
+                native = isNative; android = isAndroid;
                 rfb.touchDoubleTap = native ? {timeout: 320, distance: 6} : null;
                 rfb._gestures.longPressTimeout = native ? 500 : 1000;
                 paint();

@@ -9,6 +9,22 @@ public class FastTransferApplication extends Application implements Application.
     private static FastTransferApplication app;
     private static java.lang.ref.WeakReference<Activity> mainActivity = new java.lang.ref.WeakReference<>(null);
     private static java.lang.ref.WeakReference<Activity> editorActivity = new java.lang.ref.WeakReference<>(null);
+    static boolean openAssistAccessibility() {
+        Activity owner = mainActivity.get();
+        if (owner == null || owner.isFinishing()) return false;
+        String id = new android.content.ComponentName(owner, AttendedInput.class).flattenToString();
+        android.content.Intent detail = new android.content.Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(android.content.Intent.EXTRA_COMPONENT_NAME, id);
+        try { owner.startActivity(detail); return true; }
+        catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            Bundle args = new Bundle(); args.putString(":settings:fragment_args_key",id);
+            try {
+                owner.startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .putExtra(":settings:fragment_args_key",id).putExtra(":settings:show_fragment_args",args));
+                return true;
+            } catch (android.content.ActivityNotFoundException | SecurityException ignored) { return false; }
+        }
+    }
     public static void openGkmeEditor(String url) {
         if (!url.matches("http://127\\.0\\.0\\.1:39276/[A-Za-z0-9_-]{32}/index\\.html")) return;
         Activity owner = mainActivity.get();
@@ -33,7 +49,16 @@ public class FastTransferApplication extends Application implements Application.
             editorActivity = new java.lang.ref.WeakReference<>(this);
             String url=getIntent().getStringExtra("editor");
             if(url==null){finish();return;}
-            view=new android.webkit.WebView(this);
+            view = new android.webkit.WebView(this) {
+                @Override public android.view.inputmethod.InputConnection onCreateInputConnection(
+                        android.view.inputmethod.EditorInfo info) {
+                    android.view.inputmethod.InputConnection connection = super.onCreateInputConnection(info);
+                    // Keep the remote desktop visible even with a landscape input method.
+                    info.imeOptions |= android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                        | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN;
+                    return connection;
+                }
+            };
             view.getSettings().setJavaScriptEnabled(true);
             view.getSettings().setDomStorageEnabled(true);
             view.getSettings().setAllowFileAccess(false);
@@ -54,14 +79,26 @@ public class FastTransferApplication extends Application implements Application.
             view.setWebChromeClient(new android.webkit.WebChromeClient());
             android.widget.FrameLayout page = new android.widget.FrameLayout(this);
             page.setBackgroundColor(android.graphics.Color.BLACK);
+            video = new AvcSurface(this, view, android.net.Uri.parse(url).getPathSegments().get(0), page);
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 page.setOnApplyWindowInsetsListener((v, insets) -> {
-                    int bottom = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
-                    v.setPadding(0, 0, 0, bottom);
-                    return insets;
+                    int ime = android.view.WindowInsets.Type.ime();
+                    video.imeInsets(insets.isVisible(ime) ? insets.getInsets(ime).bottom : 0);
+                    // The page already handles these insets. WebView must not pan a second time.
+                    return new android.view.WindowInsets.Builder(insets)
+                        .setInsets(ime, android.graphics.Insets.NONE).setVisible(ime, false).build();
+                });
+            } else {
+                android.graphics.Rect visible = new android.graphics.Rect();
+                int[] origin = new int[2];
+                page.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                    page.getWindowVisibleDisplayFrame(visible);
+                    page.getLocationOnScreen(origin);
+                    int covered = origin[1] + page.getHeight() - visible.bottom;
+                    int threshold = Math.round(80 * getResources().getDisplayMetrics().density);
+                    video.imeInsets(covered > threshold ? covered : 0);
                 });
             }
-            video = new AvcSurface(this, view, android.net.Uri.parse(url).getPathSegments().get(0), page);
             page.addView(view, new android.widget.FrameLayout.LayoutParams(-1,-1));
             setContentView(page);enterFullscreen();view.loadUrl(url);
         }

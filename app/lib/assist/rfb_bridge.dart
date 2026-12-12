@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+final _contact = RegExp(r'^contact [0-8] (?:10000|[0-9]{1,4}) (?:10000|[0-9]{1,4}) [01]$');
+bool validTouchInput(String input) => input == 'touch-back' || input == 'touch-reset' || _contact.hasMatch(input);
+
 /// Adapts an already consented YanYi session to noVNC on the local WebView.
 /// The listener and its unpredictable URL are owned by GkmeEditor, never LAN exposed.
 class RfbBridge {
@@ -11,6 +14,11 @@ class RfbBridge {
   final int Function() revision;
   final (int, int)? Function()? videoSize;
   final bool Function() nativeInput;
+  final bool Function()? touchInput;
+  int _touchMask = 0;
+  final _touchClock = Stopwatch()..start();
+  int _lastMove = -100, _lastWheel = -200;
+  (int, int)? _contactPosition;
   final void Function(String) send;
   final List<int> _buffer = [];
   final Set<int> _keys = {};
@@ -24,6 +32,7 @@ class RfbBridge {
     required this.frame,
     required this.revision,
     required this.nativeInput,
+    this.touchInput,
     required this.send,
     bool frameNotifications = false,
     this.videoSize,
@@ -126,6 +135,8 @@ class RfbBridge {
         final mask = _buffer[1];
         if (nativeInput()) {
           send('pointer $x $y ${mask & 127}');
+        } else if (touchInput?.call() == true && _down == null) {
+          _touch(x, y, mask);
         } else if (mask & 1 != 0) {
           _down ??= [x, y];
         } else if (_down != null) {
@@ -143,6 +154,28 @@ class RfbBridge {
         throw const FormatException('Unsupported RFB message');
     }
     return true;
+  }
+
+  void _touch(int x, int y, int mask) {
+    final now = _touchClock.elapsedMilliseconds;
+    if (mask & 1 != 0) {
+      if (_contactPosition == null || (_contactPosition != (x, y) && now - _lastMove >= 12)) {
+        send('contact 0 $x $y 1');
+        _contactPosition = (x, y);
+        _lastMove = now;
+      }
+    } else if (_contactPosition != null) {
+      send('contact 0 $x $y 0');
+      _contactPosition = null;
+    } else if (mask & 4 != 0 && _touchMask & 4 == 0) {
+      send('touch-back');
+    } else if (mask & 24 != 0 && now - _lastWheel >= 120) {
+      final center = y.clamp(1600, 8400);
+      final delta = mask & 8 != 0 ? 1400 : -1400;
+      send('gesture $x ${center - delta} $x ${center + delta}');
+      _lastWheel = now;
+    }
+    _touchMask = mask;
   }
 
   void _paint() {
@@ -195,6 +228,7 @@ class RfbBridge {
     if (_closed) return;
     _closed = true;
     _timer?.cancel();
+    if (_contactPosition case (final x, final y)) send('contact 0 $x $y 0');
     _down = null;
     if (nativeInput()) send('release-input');
     unawaited(socket.close());

@@ -1,3 +1,5 @@
+import 'package:localsend_app/assist/trusted_devices.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -31,6 +33,16 @@ class _State extends AssistState {
 }
 
 void main() {
+  test('trusted requests respect pin, screen permission and single-session mode', () async {
+    SharedPreferences.setMockInitialValues({});
+    await AssistTrust.remember('device1', false);
+    expect(await AssistTrust.allows('device1', false), isTrue);
+    expect(await AssistTrust.allows('device1', true), isFalse);
+    expect(await AssistTrust.allows('device2', false), isFalse);
+    await AssistTrust.setMode(false);
+    await AssistTrust.setMode(true);
+    expect(await AssistTrust.allows('device1', false), isFalse);
+  });
   testWidgets('AVC requires both viewer and host, preserves input and falls back on decoder failure', (tester) async {
     await tester.pumpWidget(MaterialApp(home: _Page()));
     final state = tester.state<_State>(find.byType(_Page));

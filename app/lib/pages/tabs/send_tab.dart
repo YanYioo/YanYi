@@ -3,6 +3,7 @@ import 'package:localsend_app/web_helper/mailbox.dart';
 import 'package:collection/collection.dart';
 import 'package:localsend_app/web_helper/panel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:localsend_app/widget/conversation_split.dart';
 import 'package:localsend_app/pages/tabs/receive_tab.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
@@ -53,7 +54,9 @@ class SendTab extends StatefulWidget {
   State<SendTab> createState() => _SendTabState();
 }
 
-class _SendTabState extends State<SendTab> {
+class _SendTabState extends State<SendTab> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => defaultTargetPlatform == TargetPlatform.windows;
   String? _peerId;
   BrowserPeer? _conversation;
   bool _multiTools = false;
@@ -73,6 +76,7 @@ class _SendTabState extends State<SendTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return ViewModelBuilder(
       provider: (ref) => sendTabVmProvider,
       init: (context) async => context.global.dispatchAsync(SendTabInitAction(context)), // ignore: discarded_futures
@@ -80,12 +84,19 @@ class _SendTabState extends State<SendTab> {
         return LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 640;
-            final compactWindows = Theme.of(context).platform == TargetPlatform.windows && !wide && !_multiTools && !widget.toolsOnly;
+            final android = Theme.of(context).platform == TargetPlatform.android;
+            final desktop = Theme.of(context).platform == TargetPlatform.windows;
+            final compactWindows = desktop && !wide && !_multiTools && !widget.toolsOnly;
             if ((widget.phoneList ?? (compactWindows ? PhoneList.chats : null)) case final mode?) {
               return Column(
                 children: [
                   ListTile(
-                    title: Text(mode == PhoneList.chats ? '会话' : '通讯录', style: Theme.of(context).textTheme.titleLarge),
+                    dense: android || desktop,
+                    contentPadding: android ? const EdgeInsets.only(left: 16, right: 4) : null,
+                    title: Text(
+                      mode == PhoneList.chats ? '会话' : '通讯录',
+                      style: desktop ? Theme.of(context).textTheme.titleMedium : Theme.of(context).textTheme.titleLarge,
+                    ),
                     trailing: mode == PhoneList.contacts
                         ? PopupMenuButton<int>(
                             tooltip: '更多工具',
@@ -99,19 +110,27 @@ class _SendTabState extends State<SendTab> {
                             itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('接收管理')), PopupMenuItem(value: 1, child: Text('发送工具'))],
                           )
                         : compactWindows
-                        ? IconButton(
-                            tooltip: '通讯录',
-                            icon: const Icon(Icons.contacts_outlined),
-                            onPressed: () => _openChat(
-                              context,
-                              (_) => const Scaffold(
-                                body: SafeArea(child: SendTab(phoneList: PhoneList.contacts)),
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ScanButton(ips: vm.localIps, compact: true),
+                              IconButton(
+                                tooltip: '通讯录',
+                                icon: const Icon(Icons.contacts_outlined),
+                                onPressed: () => _openChat(
+                                  context,
+                                  (_) => const Scaffold(
+                                    body: SafeArea(child: SendTab(phoneList: PhoneList.contacts)),
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           )
+                        : android
+                        ? _ScanButton(ips: vm.localIps, compact: true)
                         : null,
                   ),
-                  if (mode == PhoneList.chats || Theme.of(context).platform == TargetPlatform.android) _ScanButton(ips: vm.localIps),
+                  if (android ? mode == PhoneList.contacts : !desktop && mode == PhoneList.chats) _ScanButton(ips: vm.localIps),
                   Expanded(
                     child: BrowserPanel(
                       vm.localIps,
@@ -121,14 +140,20 @@ class _SendTabState extends State<SendTab> {
                       },
                       vm.nearbyDevices,
                       (p) => _openChat(context, (_) => Conversation(p)),
+                      onRefresh: android ? () => _scanDevices(context, vm.localIps) : null,
                       phoneList: compactWindows && mode == PhoneList.chats ? PhoneList.group : mode,
                     ),
                   ),
-                  if (mode == PhoneList.chats) BrowserAccess(vm.localIps),
+                  if (!android && mode == PhoneList.chats)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: constraints.maxHeight * .33),
+                      child: SingleChildScrollView(child: BrowserAccess(vm.localIps)),
+                    ),
                 ],
               );
             }
             final deviceList = ResponsiveListView(
+              tabletPadding: desktop ? EdgeInsets.zero : null,
               padding: EdgeInsets.zero,
               children: [
                 BrowserPanel(
@@ -145,14 +170,18 @@ class _SendTabState extends State<SendTab> {
                     });
                     if (!wide) _openChat(context, (_) => Conversation(peer));
                   },
+                  selected: _conversation ?? (_peerId == null ? mailHelper.group : null),
                 ),
                 Row(
                   children: [
-                    const SizedBox(width: _horizontalPadding),
+                    SizedBox(width: desktop ? 10 : _horizontalPadding),
                     Flexible(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Text(t.sendTab.nearbyDevices, style: Theme.of(context).textTheme.titleMedium),
+                        padding: EdgeInsets.symmetric(vertical: desktop ? 4 : 10),
+                        child: Text(
+                          desktop ? '附近设备' : t.sendTab.nearbyDevices,
+                          style: desktop ? Theme.of(context).textTheme.labelLarge : Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -179,7 +208,7 @@ class _SendTabState extends State<SendTab> {
                     ),
                   ],
                 ),
-                if (vm.nearbyDevices.isEmpty)
+                if (vm.nearbyDevices.isEmpty && !desktop)
                   const Padding(
                     padding: EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
                     child: Opacity(
@@ -190,7 +219,9 @@ class _SendTabState extends State<SendTab> {
                 ...vm.nearbyDevices.map((device) {
                   final favoriteEntry = vm.favoriteDevices.findDevice(device);
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
+                    padding: desktop
+                        ? const EdgeInsets.fromLTRB(6, 0, 6, 4)
+                        : const EdgeInsets.only(bottom: 10, left: _horizontalPadding, right: _horizontalPadding),
                     child: Hero(
                       tag: 'device-${device.fingerprint}',
                       child: vm.sendMode == SendMode.multiple && (_multiTools || vm.selectedFiles.isNotEmpty || widget.toolsOnly)
@@ -241,7 +272,7 @@ class _SendTabState extends State<SendTab> {
                     ),
                   );
                 }),
-                const SizedBox(height: 10),
+                if (!desktop) const SizedBox(height: 10),
                 Center(
                   child: TextButton(
                     onPressed: () async {
@@ -250,40 +281,58 @@ class _SendTabState extends State<SendTab> {
                     child: Text(t.troubleshootPage.title),
                   ),
                 ),
-                const SizedBox(height: 20),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding),
-                  child: Consumer(
-                    builder: (context, ref) {
-                      final animations = ref.watch(animationProvider);
-                      return OpacitySlideshow(
-                        durationMillis: 6000,
-                        running: animations,
-                        children: [
-                          Text(
-                            t.sendTab.help,
-                            style: const TextStyle(color: Colors.grey),
-                            textAlign: TextAlign.center,
-                          ),
-                          if (checkPlatformCanReceiveShareIntent())
+                if (desktop) ...[
+                  const Divider(height: 10, indent: 8, endIndent: 8),
+                  BrowserAccess(vm.localIps),
+                ] else ...[
+                  const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding),
+                    child: Consumer(
+                      builder: (context, ref) {
+                        final animations = ref.watch(animationProvider);
+                        return OpacitySlideshow(
+                          durationMillis: 6000,
+                          running: animations,
+                          children: [
                             Text(
-                              t.sendTab.shareIntentInfo,
+                              t.sendTab.help,
                               style: const TextStyle(color: Colors.grey),
                               textAlign: TextAlign.center,
                             ),
-                        ],
-                      );
-                    },
+                            if (checkPlatformCanReceiveShareIntent())
+                              Text(
+                                t.sendTab.shareIntentInfo,
+                                style: const TextStyle(color: Colors.grey),
+                                textAlign: TextAlign.center,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ),
+                ],
               ],
             );
             final splitPreferences = Theme.of(context).platform == TargetPlatform.windows ? context.read(persistenceProvider) : null;
             final devices = Column(
               children: [
-                _ScanButton(ips: vm.localIps),
+                if (desktop)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 2, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('会话', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                        ),
+                        _ScanButton(ips: vm.localIps, compact: true),
+                      ],
+                    ),
+                  )
+                else
+                  _ScanButton(ips: vm.localIps),
                 Expanded(child: deviceList),
-                BrowserAccess(vm.localIps),
+                if (!desktop) BrowserAccess(vm.localIps),
               ],
             );
             if (vm.sendMode == SendMode.multiple && (_multiTools || vm.selectedFiles.isNotEmpty || widget.toolsOnly)) {
@@ -516,10 +565,22 @@ class _CircularPopupButton<T> extends StatelessWidget {
 }
 
 /// The scan button that uses [_CircularPopupButton].
+Future<void> _scanDevices(BuildContext context, List<String> ips) async {
+  final state = context.read(nearbyDevicesProvider);
+  if (state.runningFavoriteScan || state.runningIps.isNotEmpty) return;
+  if (ips.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先连接局域网')));
+    return;
+  }
+  await context.global.dispatchAsync(StartLegacySubnetScan(subnets: ips.toSet().toList()));
+}
+
 class _ScanButton extends StatelessWidget {
+  final bool compact;
   final List<String> ips;
 
   const _ScanButton({
+    this.compact = false,
     required this.ips,
   });
 
@@ -533,24 +594,23 @@ class _ScanButton extends StatelessWidget {
 
     final networks = ips.toSet().toList();
     final busy = scanningFavorites || scanningIps.isNotEmpty;
+    final refresh = RotatingWidget(
+      duration: const Duration(seconds: 2),
+      spinning: spinning,
+      reverse: true,
+      child: Icon(Icons.refresh, color: iconColor),
+    );
+    final label = busy ? '正在扫描…' : '扫描设备';
+    final scan = busy || networks.isEmpty ? null : () => _scanDevices(context, ips);
     return Row(
+      mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        Expanded(
-          child: TextButton.icon(
-            icon: RotatingWidget(
-              duration: const Duration(seconds: 2),
-              spinning: spinning,
-              reverse: true,
-              child: Icon(Icons.refresh, color: iconColor),
-            ),
-            label: Text(busy ? '正在扫描…' : '扫描设备'),
-            onPressed: busy || networks.isEmpty
-                ? null
-                : () async {
-                    await context.global.dispatchAsync(StartLegacySubnetScan(subnets: networks));
-                  },
+        if (compact)
+          IconButton(icon: refresh, tooltip: label, onPressed: scan)
+        else
+          Expanded(
+            child: TextButton.icon(icon: refresh, label: Text(label), onPressed: scan),
           ),
-        ),
         PopupMenuButton<String>(
           tooltip: '单独扫描',
           enabled: !busy && (networks.isNotEmpty || mailHelper.nativeAddresses.isNotEmpty),

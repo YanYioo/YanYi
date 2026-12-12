@@ -1,7 +1,7 @@
-export function createRemoteKeyboard(send) {
+import {bindShortcutPanel} from './shortcut-panel.js';
+export function createRemoteKeyboard(send, onMode = () => {}) {
     const root = document.getElementById('keyboard-keys');
-    const shortcuts = document.getElementById('keyboard-shortcuts');
-    const commonTab = document.getElementById('keyboard-common'), fullTab = document.getElementById('keyboard-full');
+    const fullTab = document.getElementById('keyboard-full');
     const tip = document.getElementById('keyboard-tip');
     const held = new Set(), pointers = new Map(), buttons = new Map();
     const letters = text => [...text].map(c => [c, c.charCodeAt(0) - 65 + 4]);
@@ -64,40 +64,71 @@ export function createRemoteKeyboard(send) {
         ['Esc','退出当前操作',[41]], ['Tab','下一项',[43]], ['Enter','回车',[40]],
         ['⌫','退格',[42]], ['↑','上',[82]], ['↓','下',[81]],
     ];
-    for (const [label, caption, keys] of common) {
-        const button = document.createElement('button');
-        button.type = 'button'; button.dataset.shortcut = keys.join('-');
-        button.textContent = label;
-        const small = document.createElement('small'); small.textContent = caption; button.appendChild(small);
-        button.onclick = () => {
-            // A shortcut is a complete chord; do not inherit sticky modifiers.
-            release();
-            for (const key of keys) setKey(key, true);
-            for (const key of [...keys].reverse()) setKey(key, false);
-        };
-        shortcuts.appendChild(button);
+    const choices = [...common];
+    const keyNames = new Map(rows.flat().map(([label,code]) =>
+        [code, code >= 84 && code <= 99 ? 'Num' + label : label]));
+    for (const [i, name] of ['Ctrl','Shift','Alt','Win'].entries()) keyNames.set(228+i, '右'+name);
+    for (const [code,label] of keyNames) {
+        if (!choices.some(([, , keys]) => keys.length === 1 && keys[0] === code)) choices.push([label, label, [code]]);
     }
+    const shortcuts = bindShortcutPanel(choices, keyNames, keys => {
+        release();
+        for (const key of keys) setKey(key,true);
+        for (const key of [...keys].reverse()) setKey(key,false);
+    });
     const imeTab = document.getElementById('keyboard-ime'), ime = document.getElementById('ime-pane');
-    const input = document.getElementById('ime-text'), submit = document.getElementById('ime-send');
-    let composing = false;
-    input.oncompositionstart = () => { composing = true; };
-    input.oncompositionend = () => { composing = false; };
-    submit.onclick = () => {
-        if (composing || imeTab.disabled || !input.value) return;
-        const bytes = new TextEncoder().encode(input.value);
-        if (send('text ' + btoa(String.fromCharCode(...bytes)))) input.value = '';
-    };
-    function mode(name) {
-        const full = name === 'full', common = name === 'common';
-        release(); root.hidden = !full; shortcuts.hidden = !common; ime.hidden = full || common;
-        imeTab.setAttribute('aria-selected', String(!ime.hidden));
-        if (ime.hidden) input.blur(); else input.focus();
-        commonTab.setAttribute('aria-selected', String(common)); fullTab.setAttribute('aria-selected', String(full));
-        tip.textContent = full ? 'Ctrl / Shift / Alt 可点亮组合使用；收起键盘后释放。' : common ? '快捷键作用于远端电脑的当前窗口。' : '用手机输入法选好字，再点发送。';
+    const input = document.getElementById('ime-text');
+    const sentinel = '\u200b';
+    let composing = false, flushTimer;
+    const resetInput = () => { input.value = sentinel; input.setSelectionRange(1,1); };
+    function stroke(code) { setKey(code,true); setKey(code,false); }
+    function flush() {
+        if (composing || imeTab.disabled) return;
+        const value = input.value.startsWith(sentinel) ? input.value.slice(1) : input.value;
+        if (value) {
+            const bytes = new TextEncoder().encode(value);
+            if (!send('text ' + btoa(String.fromCharCode(...bytes)))) return;
+        }
+        resetInput();
     }
-    commonTab.onclick = () => mode('common'); fullTab.onclick = () => mode('full');
+    input.oncompositionstart = () => { clearTimeout(flushTimer); composing = true; };
+    input.oncompositionend = () => { composing = false; flushTimer = setTimeout(flush,0); };
+    input.oninput = event => {
+        if (composing || event.isComposing) return;
+        clearTimeout(flushTimer);
+        if (!input.value && event.inputType === 'deleteContentBackward') stroke(42);
+        flush();
+    };
+    input.onbeforeinput = event => {
+        if (composing || event.isComposing || !event.cancelable) return;
+        const key = {deleteContentBackward:42,deleteContentForward:76,insertParagraph:40,insertLineBreak:40}[event.inputType];
+        if (key) { event.preventDefault(); stroke(key); resetInput(); }
+    };
+    input.onkeydown = event => {
+        if (composing || event.isComposing || event.keyCode === 229) return;
+        const code = {Enter:40,Backspace:42,Delete:76,Tab:43,ArrowLeft:80,ArrowRight:79,ArrowUp:82,ArrowDown:81}[event.key];
+        if (code) { event.preventDefault(); event.stopPropagation(); stroke(code); }
+    };
+    resetInput();
+    function mode(name) {
+        const full = name === 'full';
+        release(); root.hidden = !full; ime.hidden = full;
+        imeTab.setAttribute('aria-selected', String(!ime.hidden));
+        onMode(!full);
+        if (ime.hidden) input.blur(); else input.focus({preventScroll:true});
+        fullTab.setAttribute('aria-selected', String(full));
+        tip.textContent = full ? 'Ctrl / Shift / Alt 可点亮组合使用；收起键盘后释放。' : '选字即输入到电脑，回车与退格跟随手机键盘。';
+    }
+    // Keep the IME focused through pointerdown so Android cannot hide the
+    // switch strip before the click reaches it.
+    fullTab.onpointerdown = event => event.preventDefault();
+    fullTab.onclick = () => mode('full');
     imeTab.onclick = () => mode('ime'); imeTab.disabled = true; mode('full');
     window.addEventListener('blur', release);
     document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
-    return {release, allowText(enabled) { imeTab.disabled = !enabled; }};
+    return {
+        release, shortcuts, keyNames,
+        openIme() { if (!imeTab.disabled) mode('ime'); },
+        allowText(enabled) { imeTab.disabled = !enabled; },
+    };
 }

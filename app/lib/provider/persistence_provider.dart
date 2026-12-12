@@ -62,6 +62,7 @@ const _favorites = 'ls_favorites';
 const _windowOffsetX = 'ls_window_offset_x';
 const _windowOffsetY = 'ls_window_offset_y';
 const _windowWidth = 'ls_window_width';
+const _interfaceTextPercent = 'yanyi_interface_text_percent';
 const _conversationSplitFraction = 'ls_conversation_split_fraction';
 const _windowHeight = 'ls_window_height';
 const _saveWindowPlacement = 'ls_save_window_placement';
@@ -186,16 +187,7 @@ class PersistenceService {
       }
     }
 
-    if (prefs.getString(_colorKey) == null) {
-      await _initColorSetting(prefs, supportsDynamicColors);
-    } else {
-      // fix when device does not support dynamic colors
-      final supported = supportsDynamicColors ? ColorMode.values : ColorMode.values.where((e) => e != ColorMode.system);
-      final colorMode = supported.firstWhereOrNull((color) => color.name == prefs.getString(_colorKey));
-      if (colorMode == null) {
-        await _initColorSetting(prefs, supportsDynamicColors);
-      }
-    }
+    await initializeAppearance(prefs, supportsDynamicColors: supportsDynamicColors);
 
     // migrate legacy auto start settings (current implementation is stateless and relies on the Windows registry / file system)
     const launchAtStartupLegacyKey = 'ls_launch_at_startup';
@@ -210,11 +202,25 @@ class PersistenceService {
     return PersistenceService._(prefs, isFirstAppStart);
   }
 
-  static Future<void> _initColorSetting(SharedPreferences prefs, bool supportsDynamicColors) async {
-    await prefs.setString(
-      _colorKey,
-      checkPlatform([TargetPlatform.android]) && supportsDynamicColors ? ColorMode.system.name : ColorMode.localsend.name,
-    );
+  @visibleForTesting
+  static Future<void> initializeAppearance(SharedPreferences prefs, {required bool supportsDynamicColors}) async {
+    final useOled = checkPlatform(const [TargetPlatform.windows, TargetPlatform.android]);
+    final oldDefault = checkPlatform(const [TargetPlatform.android]) && supportsDynamicColors ? ColorMode.system : ColorMode.localsend;
+    final saved = prefs.get(_colorKey);
+    final color = ColorMode.values.firstWhereOrNull((mode) => mode.name == saved);
+    final valid = color != null && (color != ColorMode.system || supportsDynamicColors);
+    // Older releases saved the default palette at setup, but only wrote
+    // brightness when users chose a mode. Never replace a custom palette.
+    final unconfigured = !prefs.containsKey(_themeKey) && !prefs.containsKey(_customColorKey);
+    final next = useOled && unconfigured && (!valid || color == oldDefault)
+        ? ColorMode.oled
+        : valid
+        ? color
+        : oldDefault;
+    if (saved != next.name) await prefs.setString(_colorKey, next.name);
+    if (next == ColorMode.oled && prefs.get(_themeKey) != ThemeMode.dark.name) {
+      await prefs.setString(_themeKey, ThemeMode.dark.name);
+    }
   }
 
   bool isPortableMode() {
@@ -309,6 +315,8 @@ class PersistenceService {
   }
 
   Future<void> setColorMode(ColorMode color) async {
+    // Explicit palette changes must not be mistaken for legacy first-run defaults.
+    if (!_prefs.containsKey(_themeKey)) await setTheme(ThemeMode.system);
     await _prefs.setString(_colorKey, color.name);
   }
 
@@ -524,6 +532,12 @@ class PersistenceService {
 
   Future<void> setWindowWidth(double width) async {
     await _prefs.setDouble(_windowWidth, width);
+  }
+
+  int getInterfaceTextPercent() => _prefs.getInt(_interfaceTextPercent) ?? 100;
+
+  Future<void> setInterfaceTextPercent(int percent) async {
+    await _prefs.setInt(_interfaceTextPercent, percent);
   }
 
   double? getConversationSplitFraction() {

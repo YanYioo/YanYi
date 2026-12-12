@@ -129,6 +129,7 @@ export class Connection extends EventTarget {
         window.yanyiAssist.setLive(ev.data==='assist-live');
         return;
       }
+      if (ev.data === "touch-v1") { ws.yanyiTouch = true; return; }
       if (ev.data === "windows-input") { ws.yanyiNative = true; return; }
       const buf = new Uint8Array(ev.data);
       if (buf.length < 1) return;

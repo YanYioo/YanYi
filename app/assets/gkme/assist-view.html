@@ -22,42 +22,35 @@
       <div id="remote"></div>
       <div id="trackpad-surface" aria-label="虚拟触控板" hidden>
         <span id="trackpad-cursor" aria-hidden="true"></span>
-        <div id="trackpad-buttons" role="group" aria-label="虚拟鼠标按键">
-          <button data-mask="1">左键</button><button data-mask="4">右键</button>
-          <button data-mask="8" aria-label="向上滚动">▲</button><button data-mask="16" aria-label="向下滚动">▼</button>
-          <button id="trackpad-close" aria-label="退出虚拟触控板" title="退出虚拟触控板">×</button>
-        </div>
       </div>
       <div id="left-controls" role="group" aria-label="指针模式">
         <button id="right-click" data-mode="right" aria-pressed="false" disabled title="将轻点用作鼠标右击">右击</button>
         <button id="tablet" data-mode="tablet" aria-pressed="false" disabled title="单指滑动滚动远端页面">平板</button>
         <button id="trackpad-open" data-mode="mouse" aria-controls="trackpad-surface" aria-pressed="false" disabled title="相对移动鼠标指针">鼠标</button>
       </div>
-      <div id="edge-wheel" role="group" aria-label="鼠标滚轮" hidden>
-        <button type="button" data-step="1" aria-label="滚轮向上">▴</button>
-        <button type="button" class="wheel-grip" aria-label="上下拖动滚轮" title="上下拖动滚轮"><i></i></button>
-        <button type="button" data-step="-1" aria-label="滚轮向下">▾</button>
-      </div>
+      <div id="edge-wheel" aria-label="在右侧上下滑动以滚动远端页面" hidden></div>
       <div id="message" role="status">正在连接远端画面…</div>
       <small id="mode-hint" hidden></small>
     </section>
 
   </div>
   <aside id="settings" class="mobile-closed" aria-label="远程协助工具">
-    <div class="section-head"><div class="panel-heading"><strong id="panel-title">远控工具</strong><small id="connection" role="status">正在连接…</small></div><button id="pad-close" hidden>返回画面</button><button id="return-yanyi" hidden><svg class="tool-icon" aria-hidden="true"><use href="#icon-back"/></svg>返回言易</button><button id="settings-close" aria-label="收起工具">×</button></div>
-    <nav id="gkme-tabs" class="segments" aria-label="GKME 快捷入口" hidden><button data-gkme="pad" disabled>手柄</button><button data-gkme="layout" disabled>布局 / 按键</button><button data-gkme="macros" disabled>宏</button><button data-gkme="settings" disabled>设置</button></nav>
+    <div class="section-head"><div class="panel-heading"><strong id="panel-title">远控工具</strong><small id="connection" role="status">正在连接…</small></div><button id="return-yanyi" hidden><svg class="tool-icon" aria-hidden="true"><use href="#icon-back"/></svg>返回言易</button><button id="settings-close" aria-label="收起工具">×</button></div>
+
     <form id="display-options" class="tool-group" aria-label="画面设置">
       <fieldset id="quality-options" class="option-row" disabled>
         <legend>画质偏好</legend><div class="option-track">
           <label><input type="radio" name="quality" value="responsive"><span>低延迟</span></label>
           <label><input type="radio" name="quality" value="balanced" checked><span>平衡</span></label>
           <label><input type="radio" name="quality" value="detailed"><span>画质优先</span></label>
+          <label><input type="radio" name="quality" value="uhd" disabled><span>4K</span></label>
         </div>
       </fieldset>
       <fieldset id="rate-options" class="option-row">
         <legend>目标帧率</legend><div class="option-track">
           <label><input type="radio" name="rate" value="30" checked><span>30 帧</span></label>
           <label><input type="radio" name="rate" value="60"><span>60 帧</span></label>
+          <label><input type="radio" name="rate" value="120"><span>120 帧</span></label>
           <label><input type="radio" name="rate" value="0"><span>最高</span></label>
         </div>
       </fieldset>
@@ -72,32 +65,67 @@
       </div>
     </section>
     <label id="split-choice"><input id="split" type="checkbox">画面与手柄分屏</label>
+    <div id="wheel-settings" class="tool-group">
+      <label for="wheel-speed">滚轮灵敏度 <output id="wheel-percent">100%</output></label>
+      <input id="wheel-speed" type="range" min="25" max="300" step="5" value="100">
+    </div>
     <details id="mode-settings" class="tool-group"><summary>左栏指针模式</summary>
-      <label>右击<select id="behavior-right"><option value="once">使用一次</option><option value="hold">松开恢复原模式</option><option value="sticky">一直保持</option></select></label>
-      <label>平板<select id="behavior-tablet"><option value="sticky">一直保持</option><option value="hold">松开恢复原模式</option></select></label>
+      <label>右击触发<select id="trigger-right"><option value="both">单击和长按</option><option value="tap">仅单击</option><option value="long">仅长按</option></select></label>
+      <label>单击右击<select id="behavior-right"><option value="once">使用一次</option><option value="hold">松开恢复原模式</option><option value="sticky">一直保持</option></select></label>
+      <label>平板触发<select id="trigger-tablet"><option value="both">单击和长按</option><option value="tap">仅单击</option><option value="long">仅长按</option></select></label>
+      <label>单击平板<select id="behavior-tablet"><option value="sticky">一直保持</option><option value="hold">松开恢复原模式</option></select></label>
       <label>鼠标<select id="behavior-mouse"><option value="sticky">一直保持</option><option value="hold">松开恢复原模式</option></select></label>
     </details>
-    <details id="gesture-help"><summary>操作提示</summary><p>双指或 Ctrl + 滚轮缩放。放大后拖动可移动画面，轻点可操作电脑。点“适应”可恢复居中。</p><p>按住左栏按钮时，用另一根手指操作画面；设为「一直保持」时再点一次可退出。平板模式下，在原始比例单指滑动可滚动电脑页面。</p></details>
+    <details id="shortcut-settings" class="tool-group"><summary>快捷键设置</summary>
+      <label>每行按键数 <select id="shortcut-cols"></select></label>
+      <label>可见行数 <select id="shortcut-rows"></select></label>
+      <details id="shortcut-editor">
+        <summary>自定义快捷键</summary>
+        <div id="shortcut-draft" aria-live="polite">点选单键或依次选择组合键</div>
+        <div id="shortcut-picker" aria-label="选择按键"></div>
+        <div class="shortcut-actions">
+          <button id="shortcut-reset" type="button">清空</button>
+          <button id="shortcut-add" type="button" disabled>添加到快捷键</button>
+        </div>
+      </details>
+      <div id="shortcut-custom"></div>
+      <div id="shortcut-options"></div>
+    </details>
+    <details id="gesture-help"><summary>操作提示</summary><p>长按半秒后拖动可连续选字，松开结束。鼠标和手柄面板从当前光标开始选字。双指或 Ctrl + 滚轮缩放。放大后拖动可移动画面，轻点可操作电脑。点“适应”可恢复居中。</p><p>长按右击或平板 1 秒锁定模式，再按可退出。在左栏指针模式中可分别设置单击和长按。平板模式下，单指直接滚动指下内容，画面比例锁定。鼠标模式下，两指同时轻点一次执行右键。</p></details>
     <iframe id="pad" title="GKME 布局、自定义按键与宏" hidden></iframe>
   </aside>
 </main>
     <section id="keyboard" aria-label="远程键盘" hidden>
-      <div class="section-head"><strong>键盘</strong><div class="segments" role="tablist" aria-label="键盘模式"><button id="keyboard-ime" role="tab" aria-controls="ime-pane" aria-selected="false">手机输入法</button><button id="keyboard-full" role="tab" aria-controls="keyboard-keys" aria-selected="true">全键盘</button><button id="keyboard-common" role="tab" aria-controls="keyboard-shortcuts" aria-selected="false">快捷键</button></div><button id="keyboard-close" aria-label="收起键盘">×</button></div>
-      <div id="ime-pane" role="tabpanel" aria-labelledby="keyboard-ime" hidden><input id="ime-text" aria-label="输入到电脑的文字" placeholder="输入文字后发送" maxlength="512" autocomplete="off"><button id="ime-send" type="button">发送</button></div>
-      <div id="keyboard-shortcuts" hidden role="tabpanel" aria-labelledby="keyboard-common"></div>
+      <div class="section-head"><strong>键盘</strong><div class="segments" role="tablist" aria-label="键盘模式"><button id="keyboard-ime" role="tab" aria-controls="ime-pane" aria-selected="false">手机输入法</button><button id="keyboard-full" role="tab" aria-controls="keyboard-keys" aria-selected="true">全键盘</button></div><button id="keyboard-close" aria-label="收起键盘">×</button></div>
+      <div id="ime-pane" role="tabpanel" aria-labelledby="keyboard-ime" hidden><input id="ime-text" aria-label="输入到电脑的文字" maxlength="512" autocomplete="off"></div>
+
       <div id="keyboard-keys" role="tabpanel" aria-labelledby="keyboard-full"></div>
       <small id="keyboard-tip">快捷键作用于远端电脑。</small>
     </section>
+<div id="pad-dock">
+  <button id="shortcuts-open" aria-controls="shortcut-panel" aria-expanded="false" disabled><svg class="tool-icon" aria-hidden="true"><use href="#icon-macros"/></svg>快捷键</button>
 <button id="rail-keyboard" data-keyboard aria-controls="keyboard" aria-pressed="false" disabled><svg class="tool-icon" aria-hidden="true"><use href="#icon-keyboard"/></svg>键盘</button>
+<button id="pad-close" aria-label="返回画面" hidden>返回</button>
+</div>
 <nav id="session-tools" aria-label="远控工具栏">
   <button id="settings-open" aria-controls="settings" aria-expanded="false"><svg class="tool-icon" aria-hidden="true"><use href="#icon-menu"/></svg>菜单</button>
   
   <button id="immersive" aria-label="全屏画面"><svg class="tool-icon" aria-hidden="true"><use href="#icon-expand"/></svg>全屏</button>
   <button id="stats-open" aria-label="连接信息" aria-controls="stats" aria-expanded="false"><svg class="tool-icon" aria-hidden="true"><use href="#icon-signal"/></svg><span id="rail-codec">信息</span></button>
 </nav>
+<dialog id="pad-keys" aria-labelledby="pad-keys-title">
+  <div class="section-head"><strong id="pad-keys-title">手柄映射到电脑键鼠</strong><button id="pad-keys-close" aria-label="取消">×</button></div>
+  <div id="pad-key-list"></div>
+  <div class="pad-actions"><button id="pad-default">恢复默认</button><button id="pad-none">全部取消</button><button id="pad-done">完成</button></div>
+</dialog>
+<section id="shortcut-panel" aria-label="快捷键" hidden>
+  <div class="section-head"><button id="shortcut-handle" aria-label="拖动快捷键面板"></button><button id="shortcuts-close" aria-label="收起快捷键">×</button></div>
+  <div id="keyboard-shortcuts"></div>
+</section>
 <button id="restore-tools" aria-label="显示工具栏" hidden>‹</button>
 <section id="stats" aria-labelledby="stats-title" hidden>
   <div class="section-head"><div><strong id="stats-title">连接信息</strong><small id="stats-session"></small></div><button id="stats-close" aria-label="关闭连接信息">×</button></div>
+  <label class="decoder-choice">视频解码 <select id="decoder-mode"><option value="hardware">硬件解码</option><option value="software">软件解码</option></select></label>
   <dl class="metrics">
     <div id="codec-row"><dt>视频模式</dt><dd id="stats-codec">等待画面</dd></div>
     <div id="size-row"><dt>画面尺寸</dt><dd id="stats-size">—</dd></div>

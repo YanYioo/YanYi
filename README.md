@@ -2,9 +2,15 @@
 
 基于 LocalSend 的 Windows 和 Android 局域网聊天、文件接收与远程协助应用，内置 GKME 布局、自定义按键和宏。远程协助须经对方同意。
 
-[下载言易 1.0.3（Windows x64 / Android 通用 APK / 完整源码）](https://github.com/714248411/YanYi-Client/releases/tag/v1.0.3)
+[下载言易 1.0.9（692）](https://github.com/YanYioo/YanYi/releases/tag/v1.0.9)
 
-本次原生融合 APK 要求 Android 8.0 及以上，包含 ARMv7、ARM64、x86-64；Windows EXE 双击运行，在同目录的 YanYi 文件夹展开文件。两端言易版本为 1.0.3（685）。完整源码包、原生 GKME 构建方法和测试范围见 [SOURCE_BUILD.md](SOURCE_BUILD.md) 与 Release 附带的检查报告。
+- Windows x64 使用便携 EXE，在同目录的 YanYi 文件夹展开运行。
+- Android 8.0 及以上使用通用 APK，支持 ARMv7、ARM64 和 x86-64。沿用本机 1.0.7、1.0.8 的测试证书，与 GitHub 1.0.3（691）签名不同。请先备份重要文件和聊天记录，旧签名版本无法直接覆盖升级。
+- 远控画面长按半秒再拖动可以连续选字。长按原地松开执行右击。鼠标模式下用两指同时轻点也能右击。
+- 会话中长按文件或文字可转发给联系人，也可在安卓上选择其他应用。
+- iOS 和 [HarmonyOS NEXT](harmony/README.md) 提供开发工程，本次未提供签名安装包。鸿蒙工程仅覆盖局域网文字与小文件传输。
+
+[构建说明](SOURCE_BUILD.md) · [隐私政策](PRIVACY.zh-CN.md)
 
 下面保留 LocalSend 上游文档；其中的版本、兼容性和下载链接不代表本融合版。
 

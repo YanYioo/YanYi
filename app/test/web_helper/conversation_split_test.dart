@@ -8,6 +8,8 @@ void main() {
   testWidgets('Reference desktop split can be resized and restored', (tester) async {
     await tester.binding.setSurfaceSize(const Size(884, 589));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    const railWidth = 58.0;
+    const chatStart = railWidth + 242 + 8;
     const chatKey = Key('chat');
     SharedPreferences.setMockInitialValues({'ls_version': 4, 'ls_security_context': '{}', 'ls_alias': 'Test'});
     Future<void> openWindow() async {
@@ -15,9 +17,10 @@ void main() {
       final preferences = await PersistenceService.initialize(supportsDynamicColors: false);
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.windows),
           home: Row(
             children: [
-              const SizedBox(width: 54),
+              const SizedBox(width: railWidth),
               Expanded(
                 child: ConversationSplit(
                   preferences: preferences,
@@ -33,7 +36,7 @@ void main() {
 
     await openWindow();
     double chatLeft() => tester.getTopLeft(find.byKey(chatKey)).dx;
-    expect(chatLeft(), closeTo(304, 1));
+    expect(chatLeft(), closeTo(chatStart, 1));
     final handle = find.byType(VerticalDivider);
     await tester.drag(handle, const Offset(70, 0));
     await tester.pump();
@@ -45,8 +48,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
     await tester.tap(handle);
     await tester.pumpAndSettle();
-    expect(chatLeft(), closeTo(304, 1));
+    expect(chatLeft(), closeTo(chatStart, 1));
     await openWindow();
-    expect(chatLeft(), closeTo(304, 1));
+    expect(chatLeft(), closeTo(chatStart, 1));
   });
 }

@@ -370,17 +370,22 @@ async function verifyHold(p) {
   await finger('touchStart',p.x,p.y);
   await finger('touchMove',p.x+2,p.y+1);
   await pause(640);
-  // The recognizer waits 500 ms; give the fragmented transport time to deliver
-  // the native input too. Keep the finger down until the OS confirms the event.
-  for (let i=0;i<12&&(await probeLog()).length===initial.length;i++) await pause(80);
-  const target = await evaluate(`document.elementFromPoint(${p.x},${p.y})?.outerHTML?.slice(0,160)`);
-  assert.equal((await probeLog()).slice(initial.length),'press:Right\nright\n','A stationary hold should open the menu while the finger is down; target='+target);
-  await finger('touchMove',p.x+9,p.y+1);
+  assert.equal(await probeLog(),initial,'A hold waits for a drag or release before choosing a button');
   await finger('touchEnd');
-  await pause(70);
-  assert.equal((await probeLog()).slice(initial.length),'press:Right\nright\n','Releasing a hold adds no remote click');
+  for (let i=0;i<12&&!(await probeLog()).endsWith('right\n');i++) await pause(80);
+  assert.equal((await probeLog()).slice(initial.length),'press:Right\nright\n','Stationary release opens the menu once');
 }
 await verifyHold(at);
+before=await probeLog();
+await finger('touchStart',at.x,at.y);
+await pause(640);
+await finger('touchMove',at.x+15,at.y);
+await finger('touchMove',at.x+32,at.y+5);
+await finger('touchEnd');
+await pause(180);
+const heldDrag=(await probeLog()).slice(before.length);
+assert.equal(heldDrag.split('press:Left\n').length-1,1,'A hold and drag starts one text selection');
+assert(!heldDrag.includes('Right'),'Selecting text never opens the context menu');
 before=await probeLog();
 await finger('touchStart',at.x,at.y);
 await pause(160);await finger('touchCancel');

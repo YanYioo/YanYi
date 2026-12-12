@@ -1,0 +1,11 @@
+**/oh_modules/
+**/build/
+.hvigor/
+.idea/
+local.properties
+*.p12
+*.cer
+*.p7b
+*.csr
+*.jks
+*.keystore

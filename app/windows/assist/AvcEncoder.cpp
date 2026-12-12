@@ -24,7 +24,9 @@ struct Encoder {
     DWORD input = 0, output = 0;
     DWORD needInput = 0, haveOutput = 0;
     HANDLE wake = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    LONGLONG index = 0;
+    // Media Foundation timestamps use 100 ns units. Keep a running timeline
+    // when capture cadence changes, including a switch back to a lower rate.
+    LONGLONG nextSampleTime = 0;
     std::vector<BYTE> sequence;
     bool com = false, mf = false;
 
@@ -130,9 +132,12 @@ struct Encoder {
         check(buffer->Unlock()); check(buffer->SetCurrentLength(length));
         ComPtr<IMFSample> sample;
         check(MFCreateSample(&sample)); check(sample->AddBuffer(buffer.Get()));
-        check(sample->SetSampleTime(index*10000000/fps));
-        check(sample->SetSampleDuration(10000000/fps));
-        check(transform->ProcessInput(input, sample.Get(), 0)); ++index; --needInput;
+        const LONGLONG duration = 10000000LL / fps;
+        check(sample->SetSampleTime(nextSampleTime));
+        check(sample->SetSampleDuration(duration));
+        check(transform->ProcessInput(input, sample.Get(), 0));
+        nextSampleTime += duration;
+        --needInput;
     }
     int receive(BYTE* dest, DWORD capacity) {
         MFT_OUTPUT_STREAM_INFO info; check(transform->GetOutputStreamInfo(output, &info));
@@ -197,6 +202,18 @@ extern "C" __declspec(dllexport) void* avc_open(int width, int height, int fps, 
         CoTaskMemFree(list);
         return ready ? e.release() : nullptr;
     } catch (...) { return nullptr; }
+}
+// Called on the capture thread. Keep the existing transform and reference
+// frames alive. Some encoders only accept a bitrate at initial configuration.
+extern "C" __declspec(dllexport) void avc_set_rate(void* handle, int fps, int bitrate) {
+    if (!handle || fps < 1 || fps > 120 || bitrate < 1) return;
+    auto& e = *static_cast<Encoder*>(handle);
+    e.fps = fps;
+    ComPtr<ICodecAPI> api;
+    if (SUCCEEDED(e.transform.As(&api)) &&
+        api->IsModifiable(&CODECAPI_AVEncCommonMeanBitRate) == S_OK) {
+        e.option(api.Get(), CODECAPI_AVEncCommonMeanBitRate, bitrate);
+    }
 }
 extern "C" __declspec(dllexport) int avc_encode(void* handle, const BYTE* bgra, int stride, BYTE* output, int capacity) {
     try {

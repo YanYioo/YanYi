@@ -89,10 +89,6 @@ aside.editing .tool-group,aside.editing #gesture-help,aside.editing #return-yany
   .segments button { padding: 6px; }
 }
 @media(max-height:540px){#keyboard{max-height:70%;padding-top:6px;padding-bottom:5px}.key-row button{min-height:25px}#keyboard .section-head{margin-bottom:4px}#keyboard-keys{gap:3px}#keyboard-shortcuts button{min-height:36px;padding:5px 3px}#keyboard-tip{margin-top:3px;font-size:10px}#mode-hint{font-size:10px}}
-#fps-dock{position:fixed;inset:0;z-index:5;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-#fps-handle{position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;min-width:68px;height:32px;padding:4px 10px;border:1px solid #ffffff18;border-radius:0 0 15px 15px;background:rgba(16,20,18,.46);color:#eee;font:12px system-ui;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px #0002}
-#fps-menu{position:absolute;pointer-events:auto;display:flex;gap:4px;padding:6px;background:rgba(25,29,27,.92);border:1px solid #ffffff26;border-radius:12px}
-#fps-menu button{font-size:13px;padding:8px 12px}#fps-menu button[aria-pressed=true]{background:var(--active)}
 .icon-definitions { position: absolute; pointer-events: none; }
 .tool-icon { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #session-tools {
@@ -149,8 +145,7 @@ aside.editing #pad { flex:1; min-height:0; }
   position: fixed; z-index: 8; top: 40%; right: env(safe-area-inset-right);
   background: #111724bb; border-radius: 16px 0 0 16px; width: 30px; font-size: 24px;
 }
-body.immersive #session-tools, body.immersive #left-controls, body.immersive #fps-dock { display: none; }
-body.tools-visible #fps-dock { visibility: hidden; }
+body.immersive #session-tools, body.immersive #left-controls { display: none; }
 
 @media (orientation: portrait) {
   body { flex-direction: column; }
@@ -246,7 +241,6 @@ body.pad-only #settings.editing { padding: max(3px,env(safe-area-inset-top)) max
 #pad-target { position: absolute; inset: 0; z-index: 6; touch-action: none; cursor: crosshair; box-shadow: inset 0 0 0 2px var(--accent); }
 #pad-target span { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 100%; padding: 4px; font-size: 12px; border-radius: 8px; background: #101521de; }
 #pad-target button { font-size: 12px; margin-left: 4px; padding: 6px; }
-body.gkme-open #fps-dock { display: none; }
 
 /* The embedded editor owns the available area until Save or Discard. */
 body.layout-editor #settings.editing { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

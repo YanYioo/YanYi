@@ -39,9 +39,12 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 180));
       expect(packets.length, 2);
       for (var count = 3; count <= 16; count++) {
+        final rate = const [30, 60, 120, 30][count % 4];
+        expect(await host.command('preview $rate 960 62'), 'ok');
         expect(await host.command('avc-credit'), 'ok');
         expect(await host.command('ping'), 'ok');
         await waitFrames(count);
+        expect(packets.last.take(8), first.take(8), reason: 'A rate change must preserve the frame size and stream header');
       }
       expect(await host.command('avc-stop'), 'ok');
       final stopped = packets.length;

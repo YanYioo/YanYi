@@ -2,7 +2,6 @@ import {clientToElement} from '../novnc/core/util/element.js';
 import {bindEdgeWheel} from './edge-wheel.js';
 import {bindPointerModes} from './pointer-modes.js';
 import RFB from '../novnc/core/rfb.js';
-import {createFpsDock} from './fps-dock.js';
 import {createRemoteControls} from './remote-controls.js';
 import {createRemoteKeyboard} from './remote-keyboard.js';
 import {bindAvcSurface} from './avc-surface.js';
@@ -68,12 +67,12 @@ async function sampleStats() {
     }
     finally { sampling = false; }
 }
-let editing = false, layoutEditor = false, padSettings = false, ended = false, rfb, count = 0, dock, controls;
+let editing = false, layoutEditor = false, padSettings = false, ended = false, rfb, count = 0, controls;
 const pointerModes = bindPointerModes(mode => {
     controls?.setMode(mode);
     trackpad?.setActive(mode === 'mouse');
 });
-let sentMode, sentVisible;
+let sentMode, sentVisible, previewSocket;
 rate.value = String(opts.fps ?? 30); split.checked = opts.split ?? true;
 pad.src = 'gamepad.html';
 function sendNative(command) {
@@ -164,11 +163,18 @@ function preview() {
     const ws = pad.contentWindow.gkme?.conn.ws;
     if (ws?.readyState !== 1 || ended) return;
     const visible = opts.screen && !viewport.hidden && !document.hidden;
-    if (sentMode !== rate.value) { window.YanYiVideo?.targetRate?.(Number(rate.value)); ws.send('preview-mode ' + rate.value); sentMode = rate.value; }
+    if (previewSocket !== ws) {
+        previewSocket = ws;
+        sentMode = sentVisible = undefined;
+    }
+    if (opts.screen && sentMode !== rate.value) {
+        window.YanYiVideo?.targetRate?.(Number(rate.value));
+        ws.send('preview-mode ' + rate.value);
+        sentMode = rate.value;
+    }
     if (sentVisible !== visible) { ws.send('preview-visible ' + Number(visible)); sentVisible = visible; }
     videoSurface?.update(visible, ws);
     if (rfb) rfb.viewOnly = !visible;
-    dock?.visible(visible);
 }
 function size() {
     controls?.resize();
@@ -462,9 +468,6 @@ if (opts.mobile) {
 }
 new ResizeObserver(size).observe(viewport);
 document.addEventListener('visibilitychange', preview);
-if (opts.mobile) {
-    dock = createFpsDock(rate, preview, viewport);
-}
 hideSettings();
 if (opts.screen) {
     const url = new URL('remote', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -501,7 +504,6 @@ if (opts.screen) {
         document.querySelectorAll('[data-gkme]').forEach(b => b.disabled = true);
         keyboardButtons.forEach(b => b.disabled = true);
         keyboardPanel.querySelectorAll('button').forEach(b => b.disabled = true);
-        dock?.visible(false);
     });
     // Tight JPEG draws each decoded image once. A canvas resize or an enqueued
     // flip can occur with no image and must not light up the codec indicator.
@@ -546,6 +548,6 @@ const timer = setInterval(() => {
     updateCodecLabel();
     sampleStats();
     if (!stats.hidden) updateStats();
-    dock?.update(fps); count = 0;
+    count = 0;
 }, 1000);
 window.addEventListener('pagehide', () => { clearInterval(videoTimer); videoSurface?.close(); keyboard.release(); controls?.close(); clearInterval(timer); rfb?.disconnect(); });

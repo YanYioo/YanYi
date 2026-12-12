@@ -21,6 +21,21 @@ class Channel extends Fake implements WebSocket {
 }
 
 void main() {
+  test('changing target rate keeps video profile and congestion estimates intact', () {
+    final pacer = PreviewPacer()
+      ..displayHz = 90
+      ..hd = true
+      ..transferMs = 11
+      ..inputMs = 18;
+    final profile = (pacer.edge, pacer.quality);
+    for (final mode in [30, 60, 120, 0, 120, 30]) {
+      pacer.mode = mode;
+      expect(pacer.fps, mode == 0 ? 90 : mode);
+      expect((pacer.edge, pacer.quality), profile);
+      expect((pacer.transferMs, pacer.inputMs), (11.0, 18.0));
+    }
+  });
+
   test('4K requires capability and drops to HD when input stalls', () {
     final p = PreviewPacer()
       ..mode = 120

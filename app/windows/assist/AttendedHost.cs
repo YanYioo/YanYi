@@ -167,6 +167,7 @@ class AttendedHost {
     }
     [DllImport("AvcEncoder.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
     static extern IntPtr avc_open(int w,int h,int fps,int bitrate,StringBuilder name,int chars);
+    [DllImport("AvcEncoder.dll")] static extern void avc_set_rate(IntPtr encoder,int fps,int bitrate);
     [DllImport("AvcEncoder.dll")] static extern int avc_encode(IntPtr encoder,IntPtr pixels,int stride,[Out] byte[] output,int capacity);
     [DllImport("AvcEncoder.dll")] static extern void avc_close(IntPtr encoder);
     static readonly object videoLock=new object();
@@ -192,26 +193,34 @@ class AttendedHost {
                 Stream output=Console.OpenStandardOutput();
                 byte[] encoded=new byte[2000000], label=null;
                 int width=0,height=0,speed=0,quality=0,empty=0;
-                long next=0;
+                double next=0;
                 while(active) {
                     lock(videoLock) {
                         while(active && generation==videoGeneration && credits==0)Monitor.Wait(videoLock,250);
                         if(!active || generation!=videoGeneration)return;
                     }
                     int fps=Math.Min(previewFps,120),q=previewQuality;
-                    int delay=(int)(next-captureClock.ElapsedMilliseconds);
+                    // Carry fractional milliseconds forward. Reset missed deadlines
+                    // after stalls so old frames never trigger a burst of captures.
+                    double now=captureClock.Elapsed.TotalMilliseconds;
+                    if(speed!=fps || now-next>1000.0/fps)next=now;
+                    int delay=(int)Math.Ceiling(next-now);
                     if(delay>0)Thread.Sleep(delay);
-                    next=captureClock.ElapsedMilliseconds+1000/fps;
+                    next+=1000.0/fps;
                     var bitmap=capture.Capture(Screen.PrimaryScreen.Bounds,previewEdge,q,true);
-                    if(bitmap.Width!=width || bitmap.Height!=height || speed!=fps || quality!=q) {
+                    int bitrate=(int)Math.Max(450000,Math.Min(65000000,(long)bitmap.Width*bitmap.Height*fps*q/350));
+                    if(bitmap.Width!=width || bitmap.Height!=height || quality!=q) {
                         if(encoder!=IntPtr.Zero){avc_close(encoder);encoder=IntPtr.Zero;}
                         width=bitmap.Width;height=bitmap.Height;speed=fps;quality=q;empty=0;
                         var name=new StringBuilder(120);
-                        int bitrate=(int)Math.Max(450000,Math.Min(65000000,(long)width*height*fps*q/350));
                         encoder=avc_open(width,height,fps,bitrate,name,name.Capacity);
                         if(encoder==IntPtr.Zero)throw new IOException("Hardware encoder unavailable");
                         label=Encoding.UTF8.GetBytes(name.ToString());
                         if(label.Length>240)label=Encoding.UTF8.GetBytes("Hardware MFT");
+                        next=captureClock.Elapsed.TotalMilliseconds+1000.0/fps;
+                    } else if(speed!=fps) {
+                        avc_set_rate(encoder,fps,bitrate);
+                        speed=fps;
                     }
                     var pixels=bitmap.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
                     int n;

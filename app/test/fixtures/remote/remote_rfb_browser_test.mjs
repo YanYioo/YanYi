@@ -199,13 +199,25 @@ await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5})
 await send('Emulation.setDeviceMetricsOverride',{width:780,height:430,deviceScaleFactor:1,mobile:true});
 await send('Page.enable');
 const nativeStub = await send('Page.addScriptToEvaluateOnNewDocument', {source:
-  "window.qaCodecState='waiting';window.mode='hardware';window.YanYiVideo={decoderMode:()=>window.mode,selectDecoder:v=>window.mode=v,status:()=>window.qaCodecState,layout:()=>{}};"});
+  "window.qaCodecState='waiting';window.mode='hardware';window.qaRates=[];window.YanYiVideo={targetRate:v=>window.qaRates.push(v),decoderMode:()=>window.mode,selectDecoder:v=>window.mode=v,status:()=>window.qaCodecState,layout:()=>{}};"});
 await evaluate("location.search='mobile=1';true");await pause(400);await ready();await fullscreen();
-await until("!!document.querySelector('#fps-handle') && document.querySelector('#rail-codec').textContent==='JPEG'");
+await until("!document.querySelector('#fps-dock') && document.querySelector('#rail-codec').textContent==='JPEG'");
 assert.equal(await evaluate("typeof window.YanYiVideo?.status"),'function','Android Surface fixture installed before navigation');
 await until("!document.querySelector('#keyboard-ime').disabled");
 const desktopBox = () => evaluate("document.querySelector('#remote').getBoundingClientRect().toJSON()");
 const originalBox = await desktopBox();
+await until("window.qaRates.length>0");
+const originalRate=await evaluate("window.qaRates.at(-1)");
+await evaluate("window.qaRates=[];window.originalCanvas=document.querySelector('#remote canvas');true");
+const changes = [60,120,0,30,120,60,originalRate].filter((v,i,a) => v !== (i ? a[i-1] : originalRate));
+for (const rate of changes) {
+  await evaluate("Array.from(document.querySelectorAll('input[name=rate]')).find(b=>Number(b.value)==="+rate+").click();true");
+  await pause(60);
+  assert(await evaluate("!document.querySelector('#fps-dock,#fps-menu,#fps-handle') && window.originalCanvas===document.querySelector('#remote canvas')"));
+  assert.deepEqual(await desktopBox(),originalBox);
+}
+assert.deepEqual(await evaluate("window.qaRates"),changes);
+
 await button('#rail-keyboard');
 assert(await evaluate("document.activeElement.id==='ime-text' && document.querySelector('#keyboard-keys').hidden && document.querySelector('#keyboard').offsetHeight<=25 && getComputedStyle(document.querySelector('#ime-pane')).opacity==='0'"));
 await evaluate("window.dispatchEvent(new CustomEvent('yanyi-ime',{detail:0.42}))");
@@ -441,7 +453,7 @@ assert.equal(await probeLog(),before,'A late second finger disarms the pending r
 await operation('[data-gkme="macros"]');
 await evaluate("document.querySelector('#pad').contentWindow.gkme.closeSettings(true);true"); await pause(220);
 assert(await evaluate("(()=>{const v=document.querySelector('#viewport').getBoundingClientRect(),p=document.querySelector('#pad').getBoundingClientRect();return v.width>200&&p.width>200&&p.left>=v.right;})()"));
-assert(await evaluate("(()=>{const f=document.querySelector('#fps-handle').getBoundingClientRect(),v=document.querySelector('#viewport').getBoundingClientRect();return f.left>=v.left&&f.right<=v.right;})()"));
+assert(await evaluate("!document.querySelector('#fps-dock,#fps-handle,#fps-menu')"));
 await button('#rail-keyboard');assert(await evaluate("!document.querySelector('#keyboard').hidden && !document.querySelector('#pad').hidden"));await button('#rail-keyboard');await button('#pad-close');
 await evaluate("fetch('/test-pattern');true");
 await until("document.querySelector('#remote canvas')?.width===320&&document.querySelector('#remote canvas').getContext('2d').getImageData(80,60,1,1).data[0]>200");

@@ -192,22 +192,29 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
         paused = value;
         if (value) stop();
     }
+    // Hint to the compositor without forcing a physical display mode switch.
+    // A rate change must not tear down the TextureView or the current decoder.
+    private int requestedRate;
+    private void applySurfaceRate() {
+        Surface output = surface;
+        if (closed || output == null || !output.isValid() || Build.VERSION.SDK_INT < 30) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                output.setFrameRate(requestedRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS);
+            } else {
+                output.setFrameRate(requestedRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (IllegalArgumentException | IllegalStateException ignored) {
+            // Unsupported rate hints are optional. The sender still paces capture.
+        }
+    }
     @JavascriptInterface public void targetRate(int fps) {
         if (closed || !(fps == 0 || fps == 30 || fps == 60 || fps == 120)) return;
         owner.runOnUiThread(() -> {
-            if (closed) return;
-            android.view.Display display = owner.getWindowManager().getDefaultDisplay();
-            android.view.Display.Mode currentMode = display.getMode(), best = null;
-            for (android.view.Display.Mode mode : display.getSupportedModes()) {
-                if (mode.getPhysicalWidth() != currentMode.getPhysicalWidth() || mode.getPhysicalHeight() != currentMode.getPhysicalHeight()) continue;
-                float hz = mode.getRefreshRate();
-                if (best == null || (fps == 0 ? hz > best.getRefreshRate() :
-                    Math.abs(hz-fps) < Math.abs(best.getRefreshRate()-fps))) best = mode;
-            }
-            if (best != null) {
-                android.view.WindowManager.LayoutParams p = owner.getWindow().getAttributes();
-                p.preferredDisplayModeId = best.getModeId(); owner.getWindow().setAttributes(p);
-            }
+            if (closed || requestedRate == fps) return;
+            requestedRate = fps;
+            applySurfaceRate();
         });
     }
     @JavascriptInterface public String decoderMode() { return software ? "software" : "hardware"; }
@@ -293,7 +300,7 @@ public final class AvcSurface implements TextureView.SurfaceTextureListener {
             texture.setX(cx*k-x-tw*.5f);texture.setY(cy*k-y-th*.5f);
         });
     }
-    @Override public void onSurfaceTextureAvailable(SurfaceTexture st,int w,int h) { surface=new Surface(st); }
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture st,int w,int h) { surface=new Surface(st); applySurfaceRate(); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st,int w,int h) {}
     @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { if (!decoder.isEmpty()) {
             lastPresented = SystemClock.elapsedRealtime();

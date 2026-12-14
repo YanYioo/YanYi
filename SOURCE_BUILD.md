@@ -1,8 +1,8 @@
-# 言易 1.0.9（692）源码与构建
+# 言易 1.0.10（693）源码与构建
 
-[发布仓库](https://github.com/YanYioo/YanYi) · [版本源码](https://github.com/YanYioo/YanYi/tree/v1.0.9)
+[发布仓库](https://github.com/YanYioo/YanYi) · [版本源码](https://github.com/YanYioo/YanYi/tree/v1.0.10)
 
-运行 `python support/scripts/check_yanyi_versions.py v1.0.9` 核对 Flutter、iOS 及鸿蒙工程。每次发版同步更新 `app/pubspec.yaml`、iOS 分享扩展的三个构建配置、鸿蒙 AppScope 与两个 oh-package 文件，以及 CLI、Inno Setup、MSIX 和 AppImage 配置。发布前另外核对 Windows 文件版本及 APK 清单。
+运行 `python support/scripts/check_yanyi_versions.py v1.0.10` 核对 Flutter、iOS 及鸿蒙工程。每次发版同步更新 `app/pubspec.yaml`、iOS 分享扩展的三个构建配置、鸿蒙 AppScope 与两个 oh-package 文件，以及 CLI、Inno Setup、MSIX 和 AppImage 配置。发布前另外核对 Windows 文件版本及 APK 清单。
 
 iOS 使用 macOS 和 Xcode。仓库的 YanYi iOS build 工作流执行无签名编译并核对主程序与分享扩展版本。在 Xcode 中打开 `app/ios/Runner.xcworkspace`，为两个目标选择自己的开发团队，配置 `group.io.github.yanyi.transfer`、本地网络和必要的授权能力。安装和分发需要匹配的证书和描述文件。鸿蒙原生工程见 [harmony](harmony/README.md)。
 
@@ -10,7 +10,7 @@ iOS 使用 macOS 和 Xcode。仓库的 YanYi iOS build 工作流执行无签名�
 
 ## 版本和平台
 
-- 言易界面、APK 与 Windows EXE：1.0.9，内部版本 692。
+- Windows EXE、Android APK、iOS 主程序及分享扩展的版本均为 1.0.10，构建号为 693。
 - 原生融合 APK 实际最低版本为 Android 8.0（API 26），包含 ARMv7、ARM64、x86-64。Flutter 外壳中 API 24 的配置不代表最终融合包支持 Android 7。
 - Windows 发布目标为 x64。EXE 将文件展开到自身旁边的 YanYi 文件夹后运行。
 - Android 包名 `io.github.yanyi.transfer`；更新安装需要沿用原签名身份。仓库不提供签名私钥。
@@ -23,7 +23,7 @@ iOS 使用 macOS 和 Xcode。仓库的 YanYi iOS build 工作流执行无签名�
 
 入口为 `support/scripts/compile_android_apk.sh`。先生成 Flutter 的 APK/AOT/资源及匹配的运行库，再由 `prepare_gamepad_android.py` 将言易 Activity、服务、插件与 GKME Android 一起交给 Gradle 编译。脚本固定 GKME 提交 `cd9938e0aeb6fcdbe1b38574ef4cfae3d24462ae`，应用 `gamepad2-android.patch`；不要拿仅含 Flutter 外壳的 APK 代替最终融合包。
 
-早期完整源码包的 `native-sources/GKME-Android` 是该固定提交的源码，构建时仍由上述脚本在独立 checkout 内应用补丁、生成依赖模块。安装 Android SDK 37、匹配的 NDK 和 Java 21。最终输出位于 `app/build/app/outputs/flutter-apk/yanyi-1.0.9-692*.apk`。无签名配置时会产生 unsigned APK，签名后再交付。
+早期完整源码包的 `native-sources/GKME-Android` 是该固定提交的源码，构建时仍由上述脚本在独立 checkout 内应用补丁、生成依赖模块。安装 Android SDK 37、匹配的 NDK 和 Java 21。最终输出位于 `app/build/app/outputs/flutter-apk/yanyi-1.0.10-693*.apk`。无签名配置时会产生 unsigned APK，签名后再交付。
 
 ## Windows 原生融合
 
